@@ -157,9 +157,12 @@ export interface GradingResult {
 /** Output of the PDF ingestion pipeline. */
 export interface ParsedQuestion {
   number: string;
+  type: QuestionType;
   prompt: string;
   options: QuestionOption[];
   correctLabels: string[];
+  /** Normalised answer value (label(s), number or free text). */
+  correctAnswer: AnswerValue;
   explanation?: string;
   topic?: string;
   difficulty?: Difficulty;

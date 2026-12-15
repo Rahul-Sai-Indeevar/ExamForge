@@ -151,6 +151,10 @@ export const testVersions = pgTable(
       .$type<MarkingScheme>()
       .notNull()
       .default(sql`'{}'::jsonb`),
+    settings: jsonb("settings")
+      .$type<TestSettings>()
+      .notNull()
+      .default(sql`'{}'::jsonb`),
     publishedAt: timestamp("published_at", { withTimezone: true }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },

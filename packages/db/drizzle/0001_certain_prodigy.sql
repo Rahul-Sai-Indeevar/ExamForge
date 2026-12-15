@@ -1,0 +1,1 @@
+ALTER TABLE "test_versions" ADD COLUMN "settings" jsonb DEFAULT '{}'::jsonb NOT NULL;

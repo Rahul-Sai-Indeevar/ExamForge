@@ -4,7 +4,9 @@
 
 Upload a PDF of questions and answers → review the parsed questions → publish a timed exam → attempt it anytime → get an automatic score with a full marks breakdown → retake it and see how much you improved → share it publicly, climb the leaderboard, and discover similar tests.
 
-> Status: **Phase 1 — Auth & shell** complete · Next: **Phase 2 vertical slice** (PDF → review → timed exam → score)
+> Status: **Phase 2 — Vertical slice** complete · Next: **Phase 3 exam engine hardening**
+>
+> Working today: manual test builder, typed-PDF import (Gemini + heuristic fallback), Review Studio, immutable publish, timed attempts with autosave/resume, instant scoring and answer review.
 
 ---
 
@@ -122,16 +124,16 @@ The three layers of the product have very different risk profiles:
 ```
 Browser ── Next.js 15 App Router on Vercel (Hobby)
    │
-   ├─ Supabase Auth (email + Google)
+   ├─ Supabase Auth (email + password; Google deferred)
    ├─ Supabase Postgres + RLS ── tests, versions, questions, attempts, answers,
    │                              parse_jobs, leaderboard_entries
-   ├─ Supabase Storage ────────── original PDFs + page thumbnails (signed URLs)
+   ├─ Supabase Storage ────────── original PDFs in a private bucket
    │
-   └─ POST /api/parse (streamed progress)
-         PDF.js text extraction
+   └─ POST /api/import
+         unpdf page-text extraction
          → heuristics (question / option / answer-key detection)
-         → Gemini Flash structured JSON (zod-validated)
-         → parse_jobs progress rows
+         → Gemini Flash structured JSON (zod-validated; heuristic fallback)
+         → parse_jobs progress rows + private storage PDF
          → Review Studio → publish immutable TestVersion
 
 Phase 7+ only: Cloudflare Worker cron (free) → /api/jobs/tick → OCR / vision retries
@@ -146,7 +148,7 @@ Phase 7+ only: Cloudflare Worker cron (free) → /api/jobs/tick → OCR / vision
 | Database           | Postgres (Supabase free tier) + Drizzle ORM                   | SQL control for leaderboards and full-text search |
 | Auth               | Supabase Auth (email/password + Google)                       | Zero-ops, integrates with RLS |
 | File storage       | Supabase Storage with signed URLs                             | Private by default, cheap |
-| PDF text           | `pdfjs-dist` (server-side extraction)                         | Layout text + coordinates, no native deps |
+| PDF text           | `unpdf` (server-side page text)                               | Pure JS, no native deps; coordinates and layout come later |
 | AI structuring     | Google Gemini Flash **free tier**                             | Free, strong structured JSON and vision (for Phase 7) |
 | Validation         | Zod                                                           | The AI output is untrusted input |
 | Background work    | None in MVP — inline parsing with streamed progress            | Fewer moving parts; add a queue only when runs get long |
@@ -155,7 +157,7 @@ Phase 7+ only: Cloudflare Worker cron (free) → /api/jobs/tick → OCR / vision
 | Tests              | Vitest (unit) + Playwright (e2e)                              | |
 | Deploy             | Vercel Hobby + Supabase Free                                  | $0 until traction |
 
-**Auth flow:** `/signup` and `/login` submit to server actions that call Supabase Auth; the session cookie is refreshed in middleware for `/dashboard` and auth routes only; `/dashboard` is server-rendered and loads the profile and stats through Drizzle; sign-out is a server action. Unauthenticated dashboard requests are redirected to `/login?next=…`, and logged-in users visiting an auth page are sent to the dashboard.
+**Auth flow:** `/signup` and `/login` submit to server actions that call Supabase Auth; the session cookie is refreshed in middleware for `/dashboard`, `/attempts` and auth routes only; `/dashboard` is server-rendered and loads the profile and stats through Drizzle; sign-out is a server action. Unauthenticated protected requests are redirected to `/login?next=…`, and logged-in users visiting an auth page are sent to the dashboard.
 
 ### Repository shape (v0)
 
@@ -165,7 +167,8 @@ packages/core   Shared types, zod schemas, scoring engine, grading rules
 packages/db     Drizzle schema, migrations, DB client
 packages/ui     Shared presentational components
 e2e             Playwright specs
-packages/db/sql Hand-written SQL that Drizzle can't express (RLS policies)
+scripts         env/DB/auth/import verification scripts
+packages/db/sql Hand-written SQL that Drizzle can't express (RLS policies, storage)
 ```
 
 Packages are consumed as TypeScript source (`transpilePackages` in Next), so there is no build step for `core`/`db`/`ui` yet. That keeps the feedback loop fast; a `tsup` build can be added when packages are published or consumed outside Next.
@@ -178,9 +181,9 @@ The project runs at **$0/month** until it proves useful. Every paid dependency h
 
 | Limit | Reality | Mitigation in this repo |
 | ----- | ------- | ----------------------- |
-| Supabase free: 500 MB DB, 1 GB storage, project pauses after ~7 days idle | Storage is the first wall | Store extracted JSON, not page images; keep the original PDF only until 7 days after publish; 15 MB upload cap; hash-based dedupe |
-| Vercel Hobby: non-commercial, limited cron | Cron is not reliable for jobs | Parsing runs inline in a streamed route; no Vercel Cron dependency |
-| Gemini free tier: RPM/RPD limits, inputs may be used to improve Google products | Rate limits and privacy | One structured call per paper (chunk only if huge), per-user daily upload cap, backoff + retry, explicit disclosure in the upload UI, paid key is a config swap |
+| Supabase free: 500 MB DB, 1 GB storage, project pauses after ~7 days idle | Storage is the first wall | Store extracted JSON, not page images; keep the original PDF only, with cleanup after publish planned; 15 MB upload cap; hash-based dedupe |
+| Vercel Hobby: non-commercial, limited cron | Cron is not reliable for jobs | Parsing runs inline in an API route with a 60 s budget; no Vercel Cron dependency |
+| Gemini free tier: RPM/RPD limits, inputs may be used to improve Google products | Rate limits and privacy | One structured call per paper, heuristic fallback, explicit disclosure in the upload UI; per-user daily caps and backoff/retry are planned |
 | No Redis | Rate limiting needs state | Postgres `rate_limits` table; Upstash free tier if needed |
 | Supabase default SMTP: ~2 emails/hour | Signup verification stalls | Email + password with confirmation off during beta; Resend (free 100/day) before public launch |
 | No managed job runner (Trigger.dev is paid beyond free) | Long OCR runs can time out | Defer to Phase 7; use a DB queue + free Cloudflare Worker cron then |
@@ -205,7 +208,7 @@ All identifiers are UUIDs. Two rules make history trustworthy:
 | ----- | ------- | ----------- |
 | `profiles` | Public user data (1:1 with `auth.users`) | `username`, `display_name`, `xp`, `avatar_url` |
 | `tests` | Mutable draft + discovery metadata | `owner_id`, `slug`, `visibility`, `status`, `exam_type`, `subject`, `difficulty`, `language`, `tags`, `settings` |
-| `test_versions` | Immutable published snapshot | `test_id`, `version`, `marking_scheme` |
+| `test_versions` | Immutable published snapshot | `test_id`, `version`, `marking_scheme`, `settings` |
 | `sections` | Optional timed/marks sections | `version_id`, `title`, `order_index`, `duration_minutes` |
 | `questions` | Questions attached to a version | `type`, `prompt`, `options` (jsonb), `correct_answer` (jsonb), `explanation`, `topic`, `difficulty`, `marks`, `negative_marks`, `source_page`, `confidence` |
 | `attempts` | One user's run at one version | `status`, `started_at`, `ends_at`, `score`, `max_score`, `snapshot`, `integrity_flags` |
@@ -227,29 +230,37 @@ The parser is a pipeline of *small, inspectable stages*, not one magic prompt.
 
 ```
 upload
-  → validate (MIME sniff, 15 MB cap, SHA-256 hash dedupe)
-  → text-layer detection per page
-      ├─ good text  → PDF.js text + coordinates
-      └─ poor/scan  → Phase 7: OCRmyPDF + Tesseract, or vision transcription
-  → segment into question blocks
-      (numbered patterns `1.` `Q1` `(a)`, bbox gaps, two-column ordering)
-  → find the answer-key region ("Answers", "Answer Key", `1. c  2. b`)
-  → LLM structuring per chunk → zod-validated JSON
-  → verification pass (Phase 7): a second prompt/model checks that each question
-      is self-contained, has exactly one defensible answer, and that the key matches
-  → confidence score = model confidence + validator agreement + heuristics
-  → Review Studio (PDF pages and question cards)
-  → publish TestVersion
+  → validate (PDF signature, 15 MB cap, SHA-256 hash dedupe)
+  → store in private bucket `question-papers`
+  → text-layer detection per page (unpdf)
+      ├─ readable text → page-wise text
+      └─ no text layer → clear "typed PDF only" error (Phase 7: OCR / vision)
+  → heuristic parse
+      (numbered questions, lettered or inline options, answer-key section,
+       marks, duration, confidence per question)
+  → Gemini Flash structuring → zod-validated JSON
+      └─ any failure or low question count → keep the heuristic document
+  → normalise answers (choice labels, true/false, numeric, short text)
+  → parse_jobs progress + warnings
+  → draft test (status `review`) → Review Studio
+  → publish immutable TestVersion
 ```
+
+Current limits, stated plainly: two-column reading order, diagrams, tables and
+scanned or handwritten papers are not solved yet. The importer rejects PDFs
+without a text layer instead of guessing, and every imported draft carries
+parser warnings and per-question confidence badges for human review.
 
 ### Structured output
 
 ```ts
 type ParsedQuestion = {
   number: string;
+  type: "single_choice" | "multi_choice" | "true_false" | "numeric" | "short_answer";
   prompt: string;
   options: { label: string; text: string }[];
   correctLabels: string[];        // empty when the key is missing
+  correctAnswer: string | string[] | number | boolean;
   explanation?: string;
   topic?: string;
   difficulty?: "easy" | "medium" | "hard";
@@ -257,18 +268,19 @@ type ParsedQuestion = {
   negativeMarks?: number;
   confidence: number;             // 0..1
   sourcePage: number;
-  bbox?: [number, number, number, number];
-  imageRegion?: [number, number, number, number];
 };
 ```
 
 ### Review Studio (the real safety net)
 
-- PDF page thumbnails on the left, editable question cards on the right.
-- Confidence badges: high (auto-approve), medium (eyeball), low (must fix).
-- Fix the answer key, add a missing answer key, delete a hallucinated question, split a merged one, merge a split one.
-- Flag "contains a diagram" → crop/upload the figure (auto-crop in Phase 7).
-- Publish is gated on **zero unresolved errors**.
+- Editable question cards with parser-confidence and source-page badges.
+- Add, duplicate, reorder or delete questions; switch question types; edit
+  options and the answer key.
+- Parser warnings stay visible until the draft is published.
+- Publishing is server-validated: at least one section and question, valid
+  options, a matching answer key, and valid settings are required.
+- Planned: PDF page thumbnails next to cards, merge/split question, and
+  diagram crop/upload (Phase 7 auto-crop).
 
 ### Measuring the parser (built before hardening it)
 
@@ -285,13 +297,15 @@ Prompt work without a scoreboard is guesswork, so the eval harness lands with th
 
 ## 8. Exam engine rules
 
-- **Question types:** single-choice, multi-select, true/false, numeric (MVP). Short answer + rubric-graded subjective answers later.
-- **Server-authoritative timing:** the client countdown is cosmetic. `ends_at` in Postgres decides validity. Submissions are accepted up to **30 seconds** past the deadline; the attempt is then auto-submitted.
-- **Autosave:** every answer change is persisted (debounced) and mirrored to `localStorage`, so a reload or another device resumes the same attempt.
-- **Settings:** duration, total marks, negative marking, optional section timers, shuffle questions/options, attempts allowed, when to reveal answers (immediately / after deadline / never), pass mark.
-- **Integrity signals** (tab blur, paste, devtools, rapid answer switching) are logged as **flags shown to the test owner** — never automatic bans. Honest practice matters more than policing.
+- **Question types:** single-choice, multi-select, true/false, numeric and short answer (exact match) work end-to-end. Rubric-graded subjective answers come later.
+- **Server-authoritative timing:** the client countdown is cosmetic. `ends_at` in Postgres decides validity; autosave and submit reject attempts past the deadline, and the browser auto-submits when the timer reaches zero.
+- **Autosave:** each answer change is debounced to a server action and mirrored to `localStorage`, so a reload on the same device resumes the same attempt. Server state is the source of truth.
+- **Settings:** duration, negative marking, shuffle questions/options, attempts allowed, when to reveal answers (immediately / after deadline / never), pass mark, timer visibility. Settings are stored on the immutable version, so editing a draft never changes the live test.
+- **Attempts allowed:** enforced on start; a valid in-progress attempt resumes instead of consuming another attempt.
+- **Integrity signals** (tab blur, paste, devtools, rapid answer switching) are logged as **flags shown to the test owner** — never automatic bans. Honest practice matters more than policing. (Planned for Phase 3.)
 - **Immutable attempts:** once submitted, the snapshot and marking scheme cannot change. Regrading is an explicit, auditable operation.
-- **Answer secrecy:** correct answers never reach the browser during an active attempt. Only the question set is sent.
+- **Answer secrecy:** the attempt page sends only prompt, options and marks; correct answers and explanations stay in the server snapshot until results.
+- **Section timers:** sections exist on the version and in the attempt snapshot; per-section enforcement lands in Phase 3.
 
 ---
 
@@ -344,7 +358,7 @@ Estimates assume **one developer, ~15–20 h/week**, including tests but excludi
 | - | ----- | ----- | ------------- | ---- | ------ |
 | 0 | **Foundations** | Monorepo, strict TS, CI, schema v0, Supabase wiring, design system, deploy skeleton, docs | CI green, app deployed, migrations generated, landing page live | 3–4 d | Complete |
 | 1 | **Auth & shell** | Email/password signup/login, profile trigger, dashboard shell, RLS applied and verified | A user can sign up, log in, see their dashboard; protected routes redirect; no cross-user reads | 3–4 d | Complete |
-| 2 | **Vertical slice** | Manual editor, PDF upload, extraction, heuristics, AI structuring, Review Studio, publish, timed attempt, scoring, results | A real 20-question typed paper goes PDF → score in < 5 min with ≤ 10% manual fixes; reload resumes; private data isolated | ~2 wk | In progress |
+| 2 | **Vertical slice** | Manual editor, PDF upload, extraction, heuristics, AI structuring, Review Studio, publish, timed attempt, scoring, results | A real 20-question typed paper goes PDF → score in < 5 min with ≤ 10% manual fixes; reload resumes; private data isolated | ~2 wk | Complete |
 | 3 | **Exam engine hardening** | All question types, sections, negative marking, auto-submit, answer review, breakdown UI | Deadline enforced server-side; every setting behaves as specified | 1.5 wk | Planned |
 | 4 | **History & improvement** | Attempt list, retake comparison, deltas, trend charts, weak topics | "You improved +12 marks; weak in Organic Chemistry" | 1 wk | Planned |
 | 5 | **Public library** | Visibility, slugs, SEO pages, FTS + trigram search, filters, sort, pagination | Search + filters return correct, fast results | 1.5 wk | Planned |
@@ -360,16 +374,16 @@ Estimates assume **one developer, ~15–20 h/week**, including tests but excludi
 - **M3 — end of Phase 6 (~9–10 weeks):** public beta: library, search, leaderboards, recommendations.
 - **M4 — end of Phase 9 (~14–16 weeks):** v1.0: handwriting, AI generation, hardened.
 
-Phase 2 is built step by step, with a demo after each step:
+Phase 2 shipped in this order:
 
 1. Manual question editor (also serves as the Review Studio base).
 2. Upload + text extraction with scan rejection.
-3. Heuristic segmentation (numbering, options, columns, answer key).
-4. Gemini structuring with zod validation.
-5. Review Studio: fix, add/remove/merge/split, confidence.
-6. Publish immutable version + exam settings.
+3. Heuristic segmentation (numbering, options, answer key, marks, duration).
+4. Gemini structuring with zod validation and heuristic fallback.
+5. Review Studio: fix, add, duplicate, reorder, delete, confidence.
+6. Publish immutable version + versioned exam settings.
 7. Exam runner: timer, palette, autosave, resume, auto-submit.
-8. Scoring + results breakdown.
+8. Scoring + results breakdown and answer review.
 
 ---
 
@@ -415,15 +429,16 @@ npm run dev                           # http://localhost:3000
 | `npm start` | Run the production build |
 | `npm run typecheck` | TypeScript across every workspace |
 | `npm run lint` | ESLint (web app) |
-| `npm test` | Vitest unit tests (scoring engine, parser helpers) |
+| `npm test` | Vitest unit tests (scoring, parser heuristics, editor validation, answer normalisation) |
 | `npm run test:e2e` | Playwright specs (install browsers once with `npx playwright install`) |
 | `npm run format` / `format:check` | Prettier |
 | `npm run db:generate` | Generate SQL migrations from the Drizzle schema |
 | `npm run db:migrate` | Apply migrations to `DATABASE_URL` |
-| `npm run db:setup` | Apply RLS policies and the signup trigger (idempotent) |
+| `npm run db:setup` | Apply RLS policies, storage bucket and the signup trigger (idempotent) |
 | `npm run env:check` | Validate env shapes, ping Auth, the Admin API and Postgres — prints no secrets |
 | `npm run verify:auth` | Create/check/delete a temporary user to prove the signup trigger and cascade |
 | `npm run verify:login` | Browser test of login → dashboard → sign out (needs `npm run dev` running) |
+| `npm run verify:import` | Browser test of typed PDF → import API → parser/Gemini → Review Studio (needs `npm run dev`) |
 
 First-time setup after cloning:
 
@@ -453,6 +468,7 @@ Copy `.env.example` to `apps/web/.env.local` for the Next app, and to `.env` for
 | `SUPABASE_SERVICE_ROLE_KEY` | Server only | web, jobs | Secret key (`sb_secret_…`) or legacy service_role JWT. Never expose. |
 | `DATABASE_URL` | DB | Drizzle CLI, server | Postgres URI (add `?sslmode=require`) |
 | `GEMINI_API_KEY` | Parsing | server | Google AI Studio key (free tier) |
+| `GEMINI_MODEL` | Optional | server | Defaults to `gemini-3.5-flash-lite` |
 | `NEXT_PUBLIC_APP_URL` | Links | web | e.g. `http://localhost:3000` |
 | `NEXT_PUBLIC_APP_NAME` | UI | web | Defaults to `ExamForge` |
 
@@ -471,16 +487,16 @@ npm run db:migrate
 
 Row Level Security policies live in `packages/db/sql/rls.sql` because they are table- and role-level concerns that Drizzle doesn't model. They are applied with `npm run db:setup`, together with `packages/db/sql/auth-trigger.sql` (profile creation + cascade). Both files are idempotent and must be re-checked whenever a table gains a new access path.
 
-**Data access model (Phase 1):** Supabase's "Grant API access to new tables automatically" is intentionally **disabled**. The browser never queries tables through PostgREST; the Next.js server reads and writes through Drizzle (server-scoped queries) and uses Supabase only for Auth. RLS policies are still applied as defense-in-depth in case grants are added later. Question rows with answer keys are therefore never client-readable.
+**Data access model:** Supabase's "Grant API access to new tables automatically" is intentionally **disabled**. The browser never queries tables through PostgREST; the Next.js server reads and writes through Drizzle (server-scoped queries) and uses Supabase only for Auth and private object storage. RLS policies are still applied as defense-in-depth in case grants are added later. Question rows with answer keys are therefore never client-readable. `/api/import` uses the service role to store the PDF, then Drizzle for every row write.
 
 ---
 
 ## 16. Quality gates
 
-- **Unit tests (Vitest):** scoring, negative marking, multi-select partial credit, numeric tolerance, breakdown aggregation, and later the parser's deterministic post-processing.
-- **Integration:** RLS policies — a user must not read another user's private test, in-progress answers, or unreleased answer key.
-- **E2E (Playwright):** landing page, then the critical path `upload → review → publish → attempt → score`.
-- **Parser eval job:** golden corpus metrics (F1, answer-key accuracy, edit rate) tracked per prompt/model change.
+- **Unit tests (Vitest):** scoring, negative marking, multi-select partial credit, numeric tolerance, breakdown aggregation, parser heuristics, editor validation and answer normalisation.
+- **Integration:** RLS policies (a user must not read another user's private test or answers), plus `verify:auth` and `verify:import` scripts that create and clean up temporary users, storage objects and rows.
+- **E2E (Playwright):** landing/auth pages and the Phase 2 critical path `create → publish → attempt → score`; the typed-PDF import path has a dedicated browser script.
+- **Parser eval job:** golden corpus metrics (F1, answer-key accuracy, edit rate) tracked per prompt/model change (Phase 7).
 - **CI:** `typecheck → lint → test → build` on every push and PR.
 
 No feature is "done" without at least one automated test on its core rule.
@@ -490,10 +506,10 @@ No feature is "done" without at least one automated test on its core rule.
 ## 17. Security, integrity and privacy
 
 - **Authorization:** every query goes through RLS or an explicitly scoped server function. Service-role keys stay server-side only.
-- **Uploads:** signed URLs, MIME sniffing, 15 MB cap, SHA-256 dedupe, and a scheduled cleanup of source PDFs after publishing.
-- **Exam integrity:** server clock, immutable attempts, answer keys withheld until submission, rate-limited attempt creation. Integrity events are advisory flags for the test owner.
-- **Rate limits:** per-user parse and attempt quotas stored in Postgres, so the free AI tier can't be drained by one account.
-- **AI privacy:** parsed content is sent to Google's free tier, which may use inputs to improve its products. This is disclosed on the upload screen; test owners are told to upload only material they have the right to share.
+- **Uploads:** MIME/signature checks, 15 MB cap, SHA-256 dedupe, private storage bucket read only by the server, and a scheduled cleanup of source PDFs after publishing (planned).
+- **Exam integrity:** server clock, immutable attempts, answer keys withheld until submission, rate-limited attempt creation (planned).
+- **Rate limits:** per-user parse and attempt quotas stored in Postgres, so the free AI tier can't be drained by one account (planned).
+- **AI privacy:** parsed content is sent to Google's free Gemini tier, which may use inputs to improve its products. The upload screen discloses this; test owners are told to upload only material they have the right to share.
 - **Content rights:** uploads require an ownership attestation; public tests have a report button and a takedown path.
 - **PII:** no phone numbers, no ID verification, no payment data in v1.
 
@@ -516,6 +532,12 @@ No feature is "done" without at least one automated test on its core rule.
 | 2026-12-15 | **Disable automatic API grants, access tables via Drizzle** | Keeps PostgREST from exposing tables and answer keys; RLS remains defense-in-depth |
 | 2026-12-15 | **Email/password auth first, Google OAuth deferred** | Confirmation emails are off in beta; Google adds setup cost without blocking the slice |
 | 2026-12-15 | **Server-rendered dashboard via Drizzle** | One data path, no client-side table access, no N+1 auth calls (React `cache`) |
+| 2026-12-15 | **Inline import route, no queue in Phase 2** | One Gemini call per typed PDF fits the Hobby 60 s limit; DB queue + free cron arrives with OCR |
+| 2026-12-15 | **Heuristic parser is always the fallback** | A bad or missing AI call must still produce a reviewable draft; the draft is never auto-published |
+| 2026-12-15 | **Settings stored on each test version** | Published settings are part of the immutable contract; draft edits cannot change a live test |
+| 2026-12-15 | **One draft version per test** | Prevents duplicate draft forks; cloning is idempotent and review always has one target |
+| 2026-12-15 | **Pin `gemini-3.5-flash-lite` as the default** | Google retired `gemini-2.5-flash` for new keys; the model stays configurable via `GEMINI_MODEL` and falls back to heuristics |
+| 2026-12-15 | **launch scope stays text-layer PDFs** | Scans, handwriting, two-column ordering and figure crops are Phase 7, after the slice is measurable |
 
 ---
 

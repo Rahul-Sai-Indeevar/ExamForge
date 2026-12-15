@@ -16,10 +16,14 @@ export async function updateSession(request: NextRequest) {
   if (!config) return NextResponse.next();
 
   const path = request.nextUrl.pathname;
-  const isDashboard = path === "/dashboard" || path.startsWith("/dashboard/");
+  const isProtected =
+    path === "/dashboard" ||
+    path.startsWith("/dashboard/") ||
+    path === "/attempts" ||
+    path.startsWith("/attempts/");
   const isAuthPage = AUTH_PAGES.some((page) => path === page || path.startsWith(`${page}/`));
 
-  if (!isDashboard && !isAuthPage) return NextResponse.next();
+  if (!isProtected && !isAuthPage) return NextResponse.next();
 
   let response = NextResponse.next({ request });
 
@@ -42,7 +46,7 @@ export async function updateSession(request: NextRequest) {
     data: { user },
   } = await supabase.auth.getUser();
 
-  if (!user && isDashboard) {
+  if (!user && isProtected) {
     const redirectUrl = request.nextUrl.clone();
     redirectUrl.pathname = "/login";
     redirectUrl.search = `?next=${encodeURIComponent(path)}`;

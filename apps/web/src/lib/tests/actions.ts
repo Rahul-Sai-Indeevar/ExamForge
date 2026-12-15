@@ -1,0 +1,123 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
+import { requireUser } from "@/lib/auth";
+import { createDefaultTest } from "@/lib/test-defaults";
+import {
+  editorTestSchema,
+  firstIssue,
+  flattenFieldErrors,
+  type ActionResult,
+} from "@/lib/test-schema";
+import {
+  cloneVersionToDraft,
+  createTestFromEditorInput,
+  publishDraftVersion,
+  saveDraftContent,
+  softDeleteTest,
+} from "./mutations";
+import { getDraftVersion, getOwnedTest } from "./queries";
+
+function parseInput(raw: unknown) {
+  return editorTestSchema.safeParse(raw);
+}
+
+export async function createTestAction(): Promise<void> {
+  const user = await requireUser();
+  const input = createDefaultTest();
+  const { testId } = await createTestFromEditorInput(user.id, input);
+
+  revalidatePath("/dashboard/tests");
+  redirect(`/dashboard/tests/${testId}/edit`);
+}
+
+export async function saveDraftAction(testId: string, raw: unknown): Promise<ActionResult> {
+  const user = await requireUser();
+  const parsed = parseInput(raw);
+
+  if (!parsed.success) {
+    return {
+      ok: false,
+      error: firstIssue(parsed.error),
+      fieldErrors: flattenFieldErrors(parsed.error),
+    };
+  }
+
+  const test = await getOwnedTest(testId, user.id);
+  if (!test) return { ok: false, error: "Test not found." };
+
+  const draft = await getDraftVersion(testId);
+  if (!draft) {
+    return {
+      ok: false,
+      error: "There is no draft to save. Create a new version first.",
+    };
+  }
+
+  try {
+    const { savedAt } = await saveDraftContent(testId, draft.id, parsed.data);
+    revalidatePath("/dashboard/tests");
+    revalidatePath(`/dashboard/tests/${testId}`);
+    revalidatePath(`/dashboard/tests/${testId}/edit`);
+    return { ok: true, savedAt: savedAt.toISOString(), testId };
+  } catch (error) {
+    console.error("Failed to save draft:", error);
+    return { ok: false, error: "Could not save the draft. Please try again." };
+  }
+}
+
+export async function publishTestAction(testId: string, raw: unknown): Promise<ActionResult> {
+  const user = await requireUser();
+  const parsed = parseInput(raw);
+
+  if (!parsed.success) {
+    return {
+      ok: false,
+      error: firstIssue(parsed.error),
+      fieldErrors: flattenFieldErrors(parsed.error),
+    };
+  }
+
+  const test = await getOwnedTest(testId, user.id);
+  if (!test) return { ok: false, error: "Test not found." };
+
+  const draft = await getDraftVersion(testId);
+  if (!draft) return { ok: false, error: "There is no draft to publish." };
+
+  try {
+    await saveDraftContent(testId, draft.id, parsed.data);
+    const { publishedAt } = await publishDraftVersion(testId, draft.id);
+
+    revalidatePath("/dashboard/tests");
+    revalidatePath(`/dashboard/tests/${testId}`);
+    revalidatePath(`/dashboard/tests/${testId}/edit`);
+    revalidatePath(`/t/${test.slug}`);
+
+    return {
+      ok: true,
+      testId,
+      publishedAt: publishedAt.toISOString(),
+    };
+  } catch (error) {
+    console.error("Failed to publish test:", error);
+    return { ok: false, error: "Could not publish the test. Please try again." };
+  }
+}
+
+export async function cloneDraftAction(testId: string): Promise<void> {
+  const user = await requireUser();
+  await cloneVersionToDraft(testId, user.id);
+
+  revalidatePath("/dashboard/tests");
+  revalidatePath(`/dashboard/tests/${testId}`);
+  redirect(`/dashboard/tests/${testId}/edit`);
+}
+
+export async function deleteTestAction(testId: string): Promise<void> {
+  const user = await requireUser();
+  await softDeleteTest(testId, user.id);
+
+  revalidatePath("/dashboard/tests");
+  redirect("/dashboard/tests");
+}

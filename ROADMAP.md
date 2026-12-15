@@ -46,32 +46,40 @@ Legend: `[x]` done · `[~]` in progress · `[ ]` not started
 
 ## Phase 2 — Vertical slice (M1)
 
-- [ ] Manual test builder (create test, add/edit/delete questions, answer key, settings)
-- [ ] Publish flow → immutable `test_version`
-- [ ] PDF upload to Supabase Storage (15 MB, MIME sniff, hash dedupe)
-- [ ] Server-side PDF.js text extraction + text-layer detection
-- [ ] Heuristic segmentation: numbered questions, option labels, answer-key section, two-column ordering
-- [ ] Gemini Flash structuring with Zod validation and retry
-- [ ] Parse job progress + error surfaces
-- [ ] Review Studio: PDF pages and question cards, confidence badges, add/remove/merge/split, answer key fixes
-- [ ] Timed attempt runner: countdown, question palette, autosave, localStorage backup, resume, auto-submit
-- [ ] Scoring + results page with marks breakdown
-- [ ] Unit tests: scoring edge cases, segmentation fixtures
-- [ ] E2E: upload → review → publish → attempt → score
+- [x] Manual test builder (create test, add/edit/duplicate/delete questions, answer key, settings)
+- [x] Publish flow → immutable `test_version` with versioned settings
+- [x] One editable draft per test; editing a published test clones the live version
+- [x] PDF upload to Supabase Storage (15 MB, `%PDF-` signature check, SHA-256 hash dedupe)
+- [x] Server-side text extraction with `unpdf` + text-layer detection (scanned PDFs rejected clearly)
+- [x] Heuristic segmentation: numbered questions, option labels, answer-key section, marks, duration
+- [x] Gemini Flash structuring with Zod validation and heuristic fallback
+- [x] Parse job progress + error persistence; import page lists recent jobs and failures
+- [~] Review Studio: question cards, confidence/source-page badges, add/remove/edit, answer key fixes
+- [ ] Review Studio extras: PDF page thumbnails, merge/split question, diagram flag/crop
+- [x] Timed attempt runner: countdown, question palette, autosave, localStorage backup, resume, auto-submit
+- [x] Server-authoritative deadline checks on start, autosave and submit
+- [x] Scoring + results page with section/difficulty breakdown and answer review (reveal settings respected)
+- [x] Unit tests: scoring edge cases, parser heuristics, editor validation, answer normalisation
+- [x] E2E: create → publish → attempt → score (`e2e/phase2.spec.ts`)
+- [x] `verify:import` browser script: typed PDF → import API → Gemini/heuristic → Review Studio
+- [ ] Two-column PDF reading order (Phase 7 robustness)
+- [ ] Gemini retry with backoff (currently one attempt, then heuristic fallback)
 
 **Exit:** a real 20-question typed paper goes PDF → score in under 5 minutes with ≤ 10% manual fixes; reload mid-exam resumes exactly; private data isolated.
+
+**Phase 2 demo note:** manual flow, typed-PDF import, publish, timed attempt, autosave/resume, results review and score breakdown all pass browser verification. Two-column layouts, pages with diagrams and scanned papers still need manual review or later ingestion work.
 
 ---
 
 ## Phase 3 — Exam engine hardening
 
-- [ ] All MVP question types end-to-end (single, multi, true/false, numeric)
+- [x] All MVP question types end-to-end (single, multi, true/false, numeric, short answer)
 - [ ] Section-wise timing and marks
-- [ ] Negative marking per question/section setting
-- [ ] Shuffle questions/options with stable server-side order
-- [ ] Attempts-allowed policy and resume rules
-- [ ] Answer review UI with explanations
-- [ ] Result breakdown by section/topic/difficulty/type
+- [~] Negative marking per question (section-level override later)
+- [x] Shuffle questions/options with stable server-side order
+- [x] Attempts-allowed policy and resume rules
+- [x] Answer review UI with explanations
+- [x] Result breakdown by section and difficulty (topic/type later)
 - [ ] Integrity event capture (blur, paste) + owner view
 - [ ] Server deadline enforcement tests
 

@@ -8,6 +8,13 @@
       "when": 1797315406949,
       "tag": "0000_premium_killmonger",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1797323810375,
+      "tag": "0001_certain_prodigy",
+      "breakpoints": true
     }
   ]
 }

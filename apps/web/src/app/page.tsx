@@ -66,9 +66,9 @@ const steps = [
 
 const phases = [
   { n: "0", name: "Foundations", status: "done" },
-  { n: "1", name: "Auth & shell", status: "next" },
-  { n: "2", name: "Vertical slice", status: "queued" },
-  { n: "3", name: "Exam engine", status: "queued" },
+  { n: "1", name: "Auth & shell", status: "done" },
+  { n: "2", name: "Vertical slice", status: "done" },
+  { n: "3", name: "Exam engine", status: "next" },
   { n: "4", name: "History", status: "queued" },
   { n: "5", name: "Public library", status: "queued" },
   { n: "6", name: "Leaderboards", status: "queued" },
@@ -136,7 +136,7 @@ export default function HomePage() {
           <div>
             <span className="inline-flex items-center gap-2 rounded-full border border-emerald-400/25 bg-emerald-400/10 px-3 py-1 text-xs font-medium text-emerald-300">
               <CheckCircle2 className="size-3.5" aria-hidden />
-              Phase 0 complete · built in public
+              Phase 2 complete · paper to score
             </span>
 
             <h1 className="mt-6 text-4xl font-semibold tracking-tight text-balance sm:text-5xl lg:text-[56px] lg:leading-[1.05]">
@@ -171,7 +171,7 @@ export default function HomePage() {
 
             <dl className="mt-12 grid grid-cols-2 gap-x-8 gap-y-6 sm:grid-cols-4">
               {[
-                ["Phase", "0 / 10"],
+                ["Phase", "2 / 10"],
                 ["Infra cost", "$0"],
                 ["First slice", "~3 wk"],
                 ["Core tests", "unit + e2e"],
@@ -249,7 +249,7 @@ export default function HomePage() {
               </div>
 
               <p className="mt-4 text-center text-[11px] text-slate-500">
-                Preview of the Phase 2 attempt screen
+                Preview of the live attempt screen
               </p>
             </div>
           </div>
@@ -349,8 +349,8 @@ export default function HomePage() {
                 Built phase by phase, in public.
               </h2>
               <p className="mt-4 text-slate-400">
-                Each phase ends with tests, a commit and a demo note. The first real milestone is a
-                full PDF → timed exam → score slice.
+                Each phase ends with tests, a commit and a demo note. The first real milestone, a
+                full PDF → timed exam → score slice, is live.
               </p>
             </div>
 

@@ -12,6 +12,7 @@ import {
   UserCheck,
 } from "lucide-react";
 import { displayNameFor, requireUser } from "@/lib/auth";
+import { createTestAction } from "@/lib/tests/actions";
 import { getDashboardStats, getProfile } from "@/lib/queries";
 
 export const metadata: Metadata = {
@@ -50,9 +51,21 @@ export default async function DashboardPage() {
     },
     {
       label: "Import a question paper",
-      detail: "PDF → timed exam lands in Phase 2",
-      done: false,
+      detail:
+        stats && stats.testsCreated > 0
+          ? `${stats.testsCreated} test${stats.testsCreated === 1 ? "" : "s"} in your library`
+          : "Upload a typed PDF or create a test manually",
+      done: Boolean(stats && stats.testsCreated > 0),
       icon: FileUp,
+    },
+    {
+      label: "Take a timed attempt",
+      detail:
+        stats && stats.attemptsTaken > 0
+          ? `${stats.attemptsTaken} attempt${stats.attemptsTaken === 1 ? "" : "s"} recorded`
+          : "Publish a test, then start the timer",
+      done: Boolean(stats && stats.attemptsTaken > 0),
+      icon: Trophy,
     },
   ];
 
@@ -61,14 +74,14 @@ export default async function DashboardPage() {
       <header>
         <span className="inline-flex items-center gap-2 rounded-full border border-emerald-400/25 bg-emerald-400/10 px-3 py-1 text-xs font-medium text-emerald-300">
           <CheckCircle2 className="size-3.5" aria-hidden />
-          Phase 1 · auth and shell live
+          Phase 2 · PDF to score
         </span>
         <h1 className="mt-4 text-3xl font-semibold tracking-tight text-slate-50 sm:text-4xl">
           Welcome, {firstName}.
         </h1>
         <p className="mt-2 max-w-2xl text-slate-400">
-          Your account is ready. Next up is the vertical slice: upload a question paper, review the
-          parsed questions, and take it as a timed exam.
+          Import a typed question paper or build one by hand, review the answer key, publish an
+          immutable version, and take a timed attempt with instant scoring.
         </p>
       </header>
 
@@ -82,7 +95,15 @@ export default async function DashboardPage() {
       <section className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <StatCard label="Tests created" value={stats ? String(stats.testsCreated) : "—"} />
         <StatCard label="Attempts taken" value={stats ? String(stats.attemptsTaken) : "—"} />
-        <StatCard label="Best score" value="—" hint="After your first attempt" />
+        <StatCard
+          label="Best score"
+          value={
+            stats?.bestPercentage !== null && stats?.bestPercentage !== undefined
+              ? `${Math.round(stats.bestPercentage)}%`
+              : "—"
+          }
+          hint="Across graded attempts"
+        />
         <StatCard label="Global rank" value="—" hint="Needs 3 tests" />
       </section>
 
@@ -116,20 +137,31 @@ export default async function DashboardPage() {
         <div className="card-surface flex flex-col rounded-xl p-5">
           <div className="flex items-center gap-2">
             <FileUp className="size-4.5 text-sky-300" aria-hidden />
-            <h2 className="text-sm font-semibold text-slate-100">Create your first test</h2>
+            <h2 className="text-sm font-semibold text-slate-100">Create or import a test</h2>
           </div>
           <p className="mt-2 flex-1 text-sm text-slate-400">
-            The question editor and PDF import arrive in Phase 2. It will open right here.
+            Upload a typed PDF with an answer key, or start from a blank test and use the same
+            Review Studio for every question.
           </p>
 
-          <button
-            type="button"
-            disabled
-            className="mt-4 inline-flex h-10 items-center justify-center gap-2 rounded-lg bg-emerald-400/40 px-4 text-sm font-semibold text-emerald-950/70"
-          >
-            <FileUp className="size-4" aria-hidden />
-            New test · Phase 2
-          </button>
+          <div className="mt-4 flex flex-wrap gap-2">
+            <form action={createTestAction}>
+              <button
+                type="submit"
+                data-testid="new-test"
+                className="inline-flex h-10 items-center justify-center gap-2 rounded-lg bg-emerald-400 px-4 text-sm font-semibold text-emerald-950 transition hover:bg-emerald-300"
+              >
+                <FileUp className="size-4" aria-hidden />
+                New test
+              </button>
+            </form>
+            <Link
+              href="/dashboard/import"
+              className="inline-flex h-10 items-center justify-center gap-2 rounded-lg border border-white/15 px-4 text-sm text-slate-200 transition hover:border-white/30 hover:bg-white/5"
+            >
+              Import a PDF
+            </Link>
+          </div>
 
           <Link
             href="https://github.com/Rahul-Sai-Indeevar/ExamForge/blob/main/ROADMAP.md"
@@ -150,9 +182,12 @@ export default async function DashboardPage() {
         </div>
         <div className="mt-4 grid gap-3 sm:grid-cols-3">
           {[
-            ["Phase 2", "PDF import, Review Studio, first timed attempt"],
-            ["Phases 3–4", "Full exam engine, retakes and improvement tracking"],
-            ["Phases 5–6", "Public library, search, leaderboards, recommendations"],
+            [
+              "Phase 3",
+              "Exam engine hardening: negative marking, auto-submit edge cases, richer review",
+            ],
+            ["Phase 4", "Attempt history, retake comparison, deltas and improvement charts"],
+            ["Phases 5–6", "Public library, search, leaderboards and recommendations"],
           ].map(([phase, detail]) => (
             <div key={phase} className="rounded-lg border border-white/8 p-3">
               <p className="text-xs font-semibold tracking-wide text-emerald-300 uppercase">

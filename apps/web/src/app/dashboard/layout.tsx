@@ -1,23 +1,15 @@
 import Link from "next/link";
-import {
-  Compass,
-  FileText,
-  GraduationCap,
-  History,
-  LayoutDashboard,
-  LogOut,
-  Settings,
-} from "lucide-react";
+import { GraduationCap, LogOut } from "lucide-react";
+import { DashboardNav } from "@/components/dashboard-nav";
 import { signOutAction } from "@/lib/actions/auth";
 import { displayNameFor, requireUser } from "@/lib/auth";
 import { getProfile } from "@/lib/queries";
 
-const navItems = [
-  { label: "Overview", href: "/dashboard", icon: LayoutDashboard, active: true },
-  { label: "My tests", href: "/dashboard/tests", icon: FileText, soon: true },
-  { label: "Attempts", href: "/dashboard/attempts", icon: History, soon: true },
-  { label: "Discover", href: "/discover", icon: Compass, soon: true },
-  { label: "Settings", href: "/dashboard/settings", icon: Settings, soon: true },
+const mobileLinks = [
+  { label: "Overview", href: "/dashboard" },
+  { label: "Tests", href: "/dashboard/tests" },
+  { label: "Import", href: "/dashboard/import" },
+  { label: "Attempts", href: "/dashboard/attempts" },
 ];
 
 export default async function DashboardLayout({ children }: { children: React.ReactNode }) {
@@ -40,38 +32,7 @@ export default async function DashboardLayout({ children }: { children: React.Re
           </Link>
         </div>
 
-        <nav className="flex-1 space-y-1 px-3 py-4">
-          {navItems.map(({ label, href, icon: Icon, active, soon }) =>
-            soon ? (
-              <span
-                key={label}
-                className="flex cursor-not-allowed items-center justify-between rounded-lg px-3 py-2 text-sm text-slate-500"
-                title="Coming in a later phase"
-              >
-                <span className="flex items-center gap-2.5">
-                  <Icon className="size-4" aria-hidden />
-                  {label}
-                </span>
-                <span className="rounded border border-white/10 px-1.5 py-0.5 text-[10px] tracking-wide uppercase">
-                  Soon
-                </span>
-              </span>
-            ) : (
-              <Link
-                key={label}
-                href={href}
-                className={`flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm transition ${
-                  active
-                    ? "bg-white/8 text-white ring-1 ring-white/10"
-                    : "text-slate-300 hover:bg-white/5 hover:text-white"
-                }`}
-              >
-                <Icon className="size-4" aria-hidden />
-                {label}
-              </Link>
-            ),
-          )}
-        </nav>
+        <DashboardNav />
 
         <div className="border-t border-white/6 p-3">
           <div className="flex items-center gap-3 rounded-lg px-2 py-2">
@@ -111,6 +72,18 @@ export default async function DashboardLayout({ children }: { children: React.Re
             </button>
           </form>
         </header>
+
+        <div className="flex gap-1 overflow-x-auto border-b border-white/6 px-3 py-2 lg:hidden">
+          {mobileLinks.map((link) => (
+            <Link
+              key={link.href}
+              href={link.href}
+              className="shrink-0 rounded-lg px-3 py-1.5 text-xs font-medium text-slate-300 transition hover:bg-white/5 hover:text-white"
+            >
+              {link.label}
+            </Link>
+          ))}
+        </div>
 
         <main className="mx-auto w-full max-w-5xl flex-1 px-5 py-8 sm:py-10">{children}</main>
       </div>

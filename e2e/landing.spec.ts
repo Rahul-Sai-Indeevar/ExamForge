@@ -6,7 +6,7 @@ test.describe("Landing page", () => {
 
     await expect(page.getByRole("heading", { level: 1 })).toContainText("Forge a timed mock test");
     await expect(page.getByRole("link", { name: /github/i }).first()).toBeVisible();
-    await expect(page.getByText("Phase 0 complete", { exact: false })).toBeVisible();
+    await expect(page.getByText("Phase 2 complete", { exact: false })).toBeVisible();
   });
 
   test("shows the roadmap phases", async ({ page }) => {
