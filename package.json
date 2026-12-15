@@ -21,8 +21,12 @@
     "test:e2e": "playwright test",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
+    "env:check": "node --env-file=.env scripts/check-env.mjs",
+    "verify:auth": "node --env-file=.env scripts/verify-auth.mjs",
+    "verify:login": "node --env-file=.env scripts/verify-login-ui.mjs",
     "db:generate": "npm run db:generate --workspace @examforge/db",
-    "db:migrate": "npm run db:migrate --workspace @examforge/db"
+    "db:migrate": "npm run db:migrate --workspace @examforge/db",
+    "db:setup": "node --env-file=.env scripts/apply-sql.mjs packages/db/sql/auth-trigger.sql packages/db/sql/rls.sql"
   },
   "devDependencies": {
     "@playwright/test": "^1.66.0",

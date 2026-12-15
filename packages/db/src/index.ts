@@ -5,7 +5,17 @@ import * as schema from "./schema";
 let cached: ReturnType<typeof createDb> | null = null;
 
 export function createDb(url: string) {
-  const client = postgres(url, { prepare: false, max: 1 });
+  const isLocal = /(^|@)(localhost|127\.0\.0\.1|\[::1\])(:|\/)/.test(url);
+  const hasSslMode = /[?&]sslmode=/.test(url);
+
+  const client = postgres(url, {
+    prepare: false,
+    max: 1,
+    // Supabase requires TLS. Enforce it for remote hosts unless the URL
+    // already carries an explicit sslmode.
+    ...(isLocal || hasSslMode ? {} : { ssl: "require" as const }),
+  });
+
   return drizzle(client, { schema, casing: "snake_case" });
 }
 

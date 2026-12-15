@@ -1,0 +1,31 @@
+import Link from "next/link";
+import { GraduationCap } from "lucide-react";
+
+export default function AuthLayout({ children }: { children: React.ReactNode }) {
+  return (
+    <div className="relative flex min-h-screen flex-col">
+      <div className="hero-glow pointer-events-none absolute inset-x-0 top-0 h-[480px]" />
+      <div className="bg-grid pointer-events-none absolute inset-x-0 top-0 h-[480px]" />
+
+      <header className="relative z-10 mx-auto flex h-16 w-full max-w-6xl items-center justify-between px-5">
+        <Link href="/" className="flex items-center gap-2.5 font-semibold tracking-tight">
+          <span className="grid size-8 place-items-center rounded-lg bg-emerald-400/15 ring-1 ring-emerald-400/30">
+            <GraduationCap className="size-4.5 text-emerald-300" aria-hidden />
+          </span>
+          <span className="text-[15px]">ExamForge</span>
+        </Link>
+        <Link href="/" className="text-sm text-slate-400 transition hover:text-white">
+          Back to home
+        </Link>
+      </header>
+
+      <main className="relative z-10 flex flex-1 items-center justify-center px-5 py-12">
+        {children}
+      </main>
+
+      <footer className="relative z-10 border-t border-white/5 py-6 text-center text-xs text-slate-500">
+        ExamForge · turn question papers into timed mock tests
+      </footer>
+    </div>
+  );
+}

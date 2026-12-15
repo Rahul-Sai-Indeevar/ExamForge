@@ -1,13 +1,15 @@
 -- ---------------------------------------------------------------------------
--- ExamForge Row Level Security baseline (Phase 1 will apply this to Supabase)
+-- ExamForge Row Level Security baseline (Phase 1)
 -- ---------------------------------------------------------------------------
 -- Model:
 --   * Users own their tests, attempts and uploads.
 --   * Public/unlisted published tests are readable by everyone.
 --   * Question rows contain answer keys, so they are NEVER readable by clients
---     directly. Public exam delivery goes through server code (service role)
---     which strips correct answers. Add a `public_questions` view later if
---     client-side reads become necessary.
+--     directly. Public exam delivery goes through server code (Drizzle /
+--     service role) which strips correct answers.
+--
+-- This file is idempotent: existing policies on these tables are dropped and
+-- recreated so it can be applied after every migration.
 -- ---------------------------------------------------------------------------
 
 alter table public.profiles enable row level security;
@@ -24,6 +26,25 @@ alter table public.parse_jobs enable row level security;
 alter table public.leaderboard_entries enable row level security;
 alter table public.reports enable row level security;
 alter table public.rate_limits enable row level security;
+
+do $$
+declare
+  existing record;
+begin
+  for existing in
+    select policyname, tablename
+    from pg_policies
+    where schemaname = 'public'
+      and tablename in (
+        'profiles', 'tests', 'test_versions', 'sections', 'questions', 'attempts',
+        'answers', 'attempt_events', 'tags', 'test_tags', 'parse_jobs',
+        'leaderboard_entries', 'reports', 'rate_limits'
+      )
+  loop
+    execute format('drop policy if exists %I on public.%I', existing.policyname, existing.tablename);
+  end loop;
+end $$;
+
 
 -- Profiles -------------------------------------------------------------------
 create policy "profiles_public_read" on public.profiles

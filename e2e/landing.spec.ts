@@ -28,3 +28,31 @@ test.describe("Health endpoint", () => {
     });
   });
 });
+
+test.describe("Auth routes", () => {
+  test("login page renders the form", async ({ page }) => {
+    await page.goto("/login");
+
+    await expect(page.getByRole("heading", { name: /welcome back/i })).toBeVisible();
+    await expect(page.getByLabel("Email")).toBeVisible();
+    await expect(page.getByLabel("Password")).toBeVisible();
+  });
+
+  test("signup page renders username, email and password", async ({ page }) => {
+    await page.goto("/signup");
+
+    await expect(page.getByRole("heading", { name: /create your account/i })).toBeVisible();
+    await expect(page.getByLabel("Username")).toBeVisible();
+    await expect(page.getByLabel("Email")).toBeVisible();
+  });
+
+  test("dashboard redirects anonymous visitors to login", async ({ page }) => {
+    test.skip(!process.env.NEXT_PUBLIC_SUPABASE_URL, "Supabase is not configured");
+
+    await page.context().clearCookies();
+    await page.goto("/dashboard");
+
+    await expect(page).toHaveURL(/\/login\?next=%2Fdashboard/);
+    await expect(page.getByRole("heading", { name: /welcome back/i })).toBeVisible();
+  });
+});

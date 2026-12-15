@@ -104,15 +104,30 @@ export default function HomePage() {
             </a>
           </div>
 
-          <a
-            href={repoUrl}
-            target="_blank"
-            rel="noreferrer"
-            className="inline-flex items-center gap-2 rounded-lg border border-white/10 bg-white/5 px-3.5 py-2 text-sm font-medium text-slate-200 transition hover:border-white/20 hover:bg-white/10"
-          >
-            <Github className="size-4" aria-hidden />
-            GitHub
-          </a>
+          <div className="flex items-center gap-2">
+            <a
+              href={repoUrl}
+              target="_blank"
+              rel="noreferrer"
+              className="hidden items-center gap-2 rounded-lg border border-white/10 bg-white/5 px-3.5 py-2 text-sm font-medium text-slate-200 transition hover:border-white/20 hover:bg-white/10 sm:inline-flex"
+            >
+              <Github className="size-4" aria-hidden />
+              GitHub
+            </a>
+            <Link
+              href="/login"
+              className="rounded-lg px-3 py-2 text-sm font-medium text-slate-300 transition hover:text-white"
+            >
+              Log in
+            </Link>
+            <Link
+              href="/signup"
+              className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-400 px-3.5 py-2 text-sm font-semibold text-emerald-950 transition hover:bg-emerald-300"
+            >
+              Get started
+              <ArrowRight className="size-3.5" aria-hidden />
+            </Link>
+          </div>
         </nav>
       </header>
 
@@ -363,11 +378,18 @@ export default function HomePage() {
             </div>
 
             <div className="mt-10 flex flex-wrap items-center gap-3">
+              <Link
+                href="/signup"
+                className="inline-flex items-center gap-2 rounded-lg bg-white px-5 py-3 text-sm font-semibold text-slate-950 transition hover:bg-slate-200"
+              >
+                Create a free account
+                <ArrowRight className="size-4" aria-hidden />
+              </Link>
               <a
                 href={`${repoUrl}#readme`}
                 target="_blank"
                 rel="noreferrer"
-                className="inline-flex items-center gap-2 rounded-lg bg-white px-5 py-3 text-sm font-semibold text-slate-950 transition hover:bg-slate-200"
+                className="inline-flex items-center gap-2 rounded-lg border border-white/10 px-5 py-3 text-sm font-semibold text-slate-200 transition hover:border-white/25 hover:bg-white/5"
               >
                 <Github className="size-4" aria-hidden />
                 Follow the build
@@ -387,6 +409,9 @@ export default function HomePage() {
             <span>ExamForge · built in public</span>
           </div>
           <div className="flex items-center gap-6">
+            <Link href="/login" className="hover:text-slate-300">
+              Log in
+            </Link>
             <a
               href={`${repoUrl}`}
               target="_blank"

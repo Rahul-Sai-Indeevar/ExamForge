@@ -26,18 +26,21 @@ Legend: `[x]` done · `[~]` in progress · `[ ]` not started
 
 ---
 
-## Phase 1 — Auth & shell
+## Phase 1 — Auth & shell ✅
 
-- [ ] Supabase project + `DATABASE_URL` in CI/dev
-- [ ] Apply migrations and RLS policies (`packages/db/sql/rls.sql`)
-- [ ] Email/password signup + login
-- [ ] Google OAuth
-- [ ] Profile creation trigger (`auth.users` → `profiles`)
-- [ ] Protected `/dashboard` shell with sidebar
-- [ ] Sign-out, session refresh middleware
-- [ ] Tests: session helper, protected route redirect
+- [x] Supabase project provisioned; env wired for Next.js and the Drizzle CLI
+- [x] Migrations applied (14 tables)
+- [x] RLS policies applied (21) plus `profiles → auth.users` FK and signup trigger
+- [x] Email/password signup + login through server actions (`useActionState`)
+- [x] Profile auto-created on signup; verified create + cascade delete
+- [x] Protected `/dashboard` shell with sidebar, stats and setup checklist
+- [x] Sign-out and session-cookie refresh middleware
+- [x] Unit tests for input validation
+- [x] Playwright: auth pages render, anonymous `/dashboard` redirects to login
+- [x] `verify:auth` (API + DB) and `verify:login` (real browser) checks
+- [ ] Google OAuth (deferred to pre-launch, Phase 9)
 
-**Exit:** a new user signs up, lands on an empty dashboard, and cannot read another user's data.
+**Exit:** a new user signs up, logs in, sees their dashboard, can sign out, and cannot reach protected routes anonymously.
 
 ---
 

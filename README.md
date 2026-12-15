@@ -4,7 +4,7 @@
 
 Upload a PDF of questions and answers → review the parsed questions → publish a timed exam → attempt it anytime → get an automatic score with a full marks breakdown → retake it and see how much you improved → share it publicly, climb the leaderboard, and discover similar tests.
 
-> Status: **Phase 0 — Foundations** ✅ · Next milestone: **M1 vertical slice** (PDF → review → timed exam → score)
+> Status: **Phase 1 — Auth & shell** ✅ · Next: **Phase 2 vertical slice** (PDF → review → timed exam → score)
 
 ---
 
@@ -62,7 +62,7 @@ The three layers of the product have very different risk profiles:
 
 ### MVP (Phases 0–4)
 
-- Email/password and Google sign-in.
+- Email/password sign-in (Google OAuth before public launch).
 - Create a test manually **or** import a digital (text-layer) PDF.
 - Review and fix parsed questions before publishing.
 - Timed attempts: countdown, autosave, resume after reload, server-enforced deadline.
@@ -154,6 +154,8 @@ Phase 7+ only: Cloudflare Worker cron (free) → /api/jobs/tick → OCR / vision
 | Monorepo           | npm workspaces + Turborepo                                    | Shared types, scoring and DB schema across app packages |
 | Tests              | Vitest (unit) + Playwright (e2e)                              | |
 | Deploy             | Vercel Hobby + Supabase Free                                  | $0 until traction |
+
+**Auth flow:** `/signup` and `/login` submit to server actions that call Supabase Auth; the session cookie is refreshed in middleware for `/dashboard` and auth routes only; `/dashboard` is server-rendered and loads the profile and stats through Drizzle; sign-out is a server action. Unauthenticated dashboard requests are redirected to `/login?next=…`, and logged-in users visiting an auth page are sent to the dashboard.
 
 ### Repository shape (v0)
 
@@ -341,7 +343,7 @@ Estimates assume **one developer, ~15–20 h/week**, including tests but excludi
 | # | Phase | Scope | Exit criteria | Est. | Status |
 | - | ----- | ----- | ------------- | ---- | ------ |
 | 0 | **Foundations** | Monorepo, strict TS, CI, schema v0, Supabase wiring, design system, deploy skeleton, docs | CI green, app deployed, migrations generated, landing page live | 3–4 d | ✅ |
-| 1 | **Auth & shell** | Signup/login (email + Google), profile, dashboard, RLS baseline | A user can sign up and land on an empty dashboard; no cross-user reads | 3–4 d | ⬜ |
+| 1 | **Auth & shell** | Email/password signup/login, profile trigger, dashboard shell, RLS applied and verified | A user can sign up, log in, see their dashboard; protected routes redirect; no cross-user reads | 3–4 d | ✅ |
 | 2 | **Vertical slice** ⭐ | Manual editor, PDF upload, extraction, heuristics, AI structuring, Review Studio, publish, timed attempt, scoring, results | A real 20-question typed paper goes PDF → score in < 5 min with ≤ 10% manual fixes; reload resumes; private data isolated | ~2 wk | ⬜ |
 | 3 | **Exam engine hardening** | All question types, sections, negative marking, auto-submit, answer review, breakdown UI | Deadline enforced server-side; every setting behaves as specified | 1.5 wk | ⬜ |
 | 4 | **History & improvement** | Attempt list, retake comparison, deltas, trend charts, weak topics | "You improved +12 marks; weak in Organic Chemistry" | 1 wk | ⬜ |
@@ -384,6 +386,7 @@ Phase 2 is built step by step, with a demo after each step:
 │   ├── core/                 types + scoring engine (pure, tested)
 │   ├── db/                   Drizzle schema, migrations, client
 │   └── ui/                   shared design-system components
+├── scripts/                  env check, SQL apply, auth + login verification
 ├── e2e/                      Playwright specs
 ├── .github/workflows/ci.yml  typecheck + lint + test + build
 ├── ROADMAP.md                living task checklist
@@ -417,6 +420,23 @@ npm run dev                           # http://localhost:3000
 | `npm run format` / `format:check` | Prettier |
 | `npm run db:generate` | Generate SQL migrations from the Drizzle schema |
 | `npm run db:migrate` | Apply migrations to `DATABASE_URL` |
+| `npm run db:setup` | Apply RLS policies and the signup trigger (idempotent) |
+| `npm run env:check` | Validate env shapes, ping Auth, the Admin API and Postgres — prints no secrets |
+| `npm run verify:auth` | Create/check/delete a temporary user to prove the signup trigger and cascade |
+| `npm run verify:login` | Browser test of login → dashboard → sign out (needs `npm run dev` running) |
+
+First-time setup after cloning:
+
+```bash
+npm install
+cp .env.example .env
+cp .env.example apps/web/.env.local
+# fill both files with your Supabase keys (see section 14)
+npm run env:check
+npm run db:migrate
+npm run db:setup
+npm run dev
+```
 
 The app builds and runs **without Supabase credentials** — only auth, storage and database features need them. This keeps CI and new contributors unblocked.
 
@@ -429,9 +449,9 @@ Copy `.env.example` to `apps/web/.env.local` for the Next app, and to `.env` for
 | Variable | Required | Used by | Notes |
 | -------- | -------- | ------- | ----- |
 | `NEXT_PUBLIC_SUPABASE_URL` | Auth/DB | web | Supabase project URL |
-| `NEXT_PUBLIC_SUPABASE_ANON_KEY` | Auth/DB | web | Public anon key (RLS protects data) |
-| `SUPABASE_SERVICE_ROLE_KEY` | Server only | web, jobs | Never expose to the client |
-| `DATABASE_URL` | DB | Drizzle CLI, server | Postgres connection string (pooled) |
+| `NEXT_PUBLIC_SUPABASE_ANON_KEY` | Auth/DB | web | Publishable key (`sb_publishable_…`) or legacy anon JWT. Safe to expose. |
+| `SUPABASE_SERVICE_ROLE_KEY` | Server only | web, jobs | Secret key (`sb_secret_…`) or legacy service_role JWT. Never expose. |
+| `DATABASE_URL` | DB | Drizzle CLI, server | Postgres URI (add `?sslmode=require`) |
 | `GEMINI_API_KEY` | Parsing | server | Google AI Studio key (free tier) |
 | `NEXT_PUBLIC_APP_URL` | Links | web | e.g. `http://localhost:3000` |
 | `NEXT_PUBLIC_APP_NAME` | UI | web | Defaults to `ExamForge` |
@@ -449,7 +469,9 @@ npm run db:generate
 npm run db:migrate
 ```
 
-Row Level Security policies live in `packages/db/sql/rls.sql` because they are table- and role-level concerns that Drizzle doesn't model. They are applied during Phase 1 and must be re-checked whenever a table gains a new access path.
+Row Level Security policies live in `packages/db/sql/rls.sql` because they are table- and role-level concerns that Drizzle doesn't model. They are applied with `npm run db:setup`, together with `packages/db/sql/auth-trigger.sql` (profile creation + cascade). Both files are idempotent and must be re-checked whenever a table gains a new access path.
+
+**Data access model (Phase 1):** Supabase's "Grant API access to new tables automatically" is intentionally **disabled**. The browser never queries tables through PostgREST; the Next.js server reads and writes through Drizzle (server-scoped queries) and uses Supabase only for Auth. RLS policies are still applied as defense-in-depth in case grants are added later. Question rows with answer keys are therefore never client-readable.
 
 ---
 
@@ -490,6 +512,10 @@ No feature is "done" without at least one automated test on its core rule.
 | 2026-12-15 | **Options stored as jsonb on questions** | Always read with the question; avoids joins and migration churn |
 | 2026-12-15 | **Manual editor before the parser** | Keeps the product usable when parsing fails; becomes the Review Studio |
 | 2026-12-15 | **Vertical slice as M1** | Proves the whole idea before investing in community features |
+| 2026-12-15 | **Supabase new API keys** (`sb_publishable_…` / `sb_secret_…`) | Current Supabase projects issue opaque keys, not JWTs. `env:check` accepts both formats. |
+| 2026-12-15 | **Disable automatic API grants, access tables via Drizzle** | Keeps PostgREST from exposing tables and answer keys; RLS remains defense-in-depth |
+| 2026-12-15 | **Email/password auth first, Google OAuth deferred** | Confirmation emails are off in beta; Google adds setup cost without blocking the slice |
+| 2026-12-15 | **Server-rendered dashboard via Drizzle** | One data path, no client-side table access, no N+1 auth calls (React `cache`) |
 
 ---
 
