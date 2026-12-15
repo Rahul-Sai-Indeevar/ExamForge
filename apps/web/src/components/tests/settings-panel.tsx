@@ -13,7 +13,9 @@ export function SettingsPanel({ settings, onChange }: SettingsPanelProps) {
     <section className="card-surface rounded-xl p-4 sm:p-5">
       <h2 className="text-sm font-semibold text-slate-100">Exam settings</h2>
       <p className="mt-1 text-xs text-slate-500">
-        These apply to the whole test. Per-question negative marks override the default.
+        These apply to the whole test. Per-question negative marks override the default. Set a
+        duration on every used section to enable section timers; leave section durations empty for
+        one overall timer.
       </p>
 
       <div className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
@@ -133,7 +135,7 @@ export function SettingsPanel({ settings, onChange }: SettingsPanelProps) {
 
         <Checkbox
           label="Sections enabled"
-          description="Group questions into sections"
+          description="Group questions into sections. A duration on every used section enables section timers."
           checked={settings.sectionsEnabled}
           onChange={(event) => onChange({ sectionsEnabled: event.target.checked })}
         />

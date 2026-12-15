@@ -74,7 +74,7 @@ export default async function DashboardPage() {
       <header>
         <span className="inline-flex items-center gap-2 rounded-full border border-emerald-400/25 bg-emerald-400/10 px-3 py-1 text-xs font-medium text-emerald-300">
           <CheckCircle2 className="size-3.5" aria-hidden />
-          Phase 2 · PDF to score
+          Phase 3 · Exam engine hardened
         </span>
         <h1 className="mt-4 text-3xl font-semibold tracking-tight text-slate-50 sm:text-4xl">
           Welcome, {firstName}.

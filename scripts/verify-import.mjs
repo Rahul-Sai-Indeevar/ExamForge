@@ -1,16 +1,16 @@
 /**
- * Phase 2 PDF import verification.
+ * PDF import verification.
  *
  *   node --env-file=.env scripts/verify-import.mjs
  *
  * Requires the dev server on NEXT_PUBLIC_APP_URL (default http://localhost:3000).
  *
  * 1. Creates a temporary user and signs in through the real UI.
- * 2. Generates a typed PDF fixture (answer key included).
- * 3. Uploads it through /dashboard/import (real API route + parser + Gemini).
- * 4. Asserts the parse job is ready, a draft test exists, and the Review
- *    Studio opened with extracted questions.
- * 5. Removes the storage object, the temporary user and cascaded rows.
+ * 2. Generates a typed MCQ PDF (answer key included) and imports it.
+ * 3. Generates a fill-in-the-blank PDF with inline answers and imports it.
+ * 4. Asserts both parse jobs are ready and the Review Studio opened with the
+ *    extracted questions.
+ * 5. Removes the storage objects, the temporary user and cascaded rows.
  */
 
 import { chromium } from "playwright";
@@ -58,8 +58,26 @@ const check = (label, condition, detail = "") => {
   if (!condition) failed = true;
 };
 
+async function buildPdf(lines) {
+  const doc = await PDFDocument.create();
+  const font = await doc.embedFont(StandardFonts.Helvetica);
+  let page = doc.addPage([595, 842]);
+  let y = 790;
+
+  for (const line of lines) {
+    if (y < 60) {
+      page = doc.addPage([595, 842]);
+      y = 790;
+    }
+    page.drawText(line, { x: 50, y, size: 12, font });
+    y -= 22;
+  }
+
+  return Buffer.from(await doc.save());
+}
+
 async function buildFixturePdf() {
-  const lines = [
+  return buildPdf([
     "Physics Sample Paper",
     "Time: 30 minutes",
     "",
@@ -83,27 +101,30 @@ async function buildFixturePdf() {
     "1. B",
     "2. B",
     "3. A",
-  ];
+  ]);
+}
 
-  const doc = await PDFDocument.create();
-  const font = await doc.embedFont(StandardFonts.Helvetica);
-  let page = doc.addPage([595, 842]);
-  let y = 790;
-
-  for (const line of lines) {
-    if (y < 60) {
-      page = doc.addPage([595, 842]);
-      y = 790;
-    }
-    page.drawText(line, { x: 50, y, size: 12, font });
-    y -= 22;
-  }
-
-  return Buffer.from(await doc.save());
+async function buildShortAnswerPdf() {
+  return buildPdf([
+    "Biology Fill in the Blanks",
+    "Time: 20 minutes",
+    "",
+    "1. The SI unit of force is ______.",
+    "Answer: newton",
+    "",
+    "2. 2 + 2 = ______.",
+    "Ans: 4",
+    "",
+    "3. Name the process plants use to make food.",
+    "Answer: photosynthesis",
+    "",
+    "4. Water freezes at ______ degrees Celsius.",
+    "Answer: 0",
+  ]);
 }
 
 try {
-  console.log("\nPhase 2 PDF import verification\n───────────────────────────────");
+  console.log("\nPDF import verification\n───────────────────────────────");
 
   const created = await fetch(`${projectUrl}/auth/v1/admin/users`, {
     method: "POST",
@@ -189,10 +210,79 @@ try {
   const geminiSucceeded = warnings.some((warning) =>
     String(warning).startsWith("Structured with Gemini"),
   );
+  const heuristicFallback = warnings.some((warning) =>
+    String(warning).startsWith("Gemini structuring failed"),
+  );
   check(
-    "Gemini structuring succeeded",
-    geminiSucceeded,
-    geminiSucceeded ? "provider=gemini" : String(warnings[0] ?? "no warnings").slice(0, 120),
+    "Structuring completed (Gemini or heuristic fallback)",
+    geminiSucceeded || heuristicFallback,
+    geminiSucceeded
+      ? "provider=gemini"
+      : heuristicFallback
+        ? "provider=heuristic (Gemini unavailable)"
+        : String(warnings[0] ?? "no warnings").slice(0, 120),
+  );
+
+  const shortPdf = await buildShortAnswerPdf();
+  check("Short-answer PDF fixture generated", shortPdf.length > 1000, `${shortPdf.length} bytes`);
+
+  await page.goto(`${appUrl}/dashboard/import`, { waitUntil: "networkidle" });
+  await page.locator('input[type="file"]').setInputFiles({
+    name: "biology-fill-in-the-blanks.pdf",
+    mimeType: "application/pdf",
+    buffer: shortPdf,
+  });
+  const shortStartedAt = Date.now();
+  await page.getByTestId("upload-pdf").click();
+  await page.waitForURL(/\/dashboard\/tests\/[0-9a-f-]+\/edit\?imported=1/, {
+    timeout: 120_000,
+  });
+  check(
+    "Short-answer import opened the Review Studio",
+    true,
+    `${Math.round((Date.now() - shortStartedAt) / 1000)}s`,
+  );
+
+  const shortTitle = await page.getByTestId("test-title").inputValue();
+  check("Short-answer title extracted", shortTitle.toLowerCase().includes("biology"), shortTitle);
+  const shortPrompt = await page.getByTestId("question-prompt-0").inputValue();
+  check(
+    "First fill-in-the-blank question extracted",
+    shortPrompt.toLowerCase().includes("si unit of force"),
+    shortPrompt,
+  );
+  const shortCards = await page.locator('[data-testid^="question-"]').count();
+  check("At least four short-answer cards rendered", shortCards >= 4, `${shortCards} cards`);
+
+  const [shortJob] = await sql`
+    select status, page_count, test_id, extracted
+    from public.parse_jobs
+    where user_id = ${userId}
+    order by created_at desc
+    limit 1
+  `;
+  check(
+    "Short-answer parse job finished",
+    shortJob?.status === "ready",
+    shortJob?.status ?? "missing",
+  );
+  const shortQuestions = shortJob?.extracted?.questions ?? [];
+  check(
+    "Short-answer questions persisted",
+    shortQuestions.length >= 4,
+    `${shortQuestions.length} questions`,
+  );
+  check(
+    "Short-answer types recognized",
+    shortQuestions.some((question) => question.type === "short_answer") &&
+      shortQuestions.some((question) => question.type === "numeric"),
+    shortQuestions.map((question) => question.type).join(", "),
+  );
+  const shortWarnings = shortJob?.extracted?.warnings ?? [];
+  check(
+    "No unsupported-numbering rejection",
+    !shortWarnings.some((warning) => String(warning).includes("No numbered questions")),
+    String(shortWarnings[0] ?? "no warnings").slice(0, 120),
   );
 
   if (process.env.SCREENSHOT_PATH) {

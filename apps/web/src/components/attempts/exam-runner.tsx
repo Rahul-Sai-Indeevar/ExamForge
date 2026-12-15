@@ -14,7 +14,11 @@ import {
 } from "lucide-react";
 import { cn } from "@examforge/ui";
 import { Input } from "@/components/ui/form";
-import { saveAnswerAction, submitAttemptAction } from "@/lib/attempts/actions";
+import {
+  logAttemptEventAction,
+  saveAnswerAction,
+  submitAttemptAction,
+} from "@/lib/attempts/actions";
 
 export interface RunnerQuestion {
   id: string;
@@ -33,6 +37,12 @@ export interface RunnerSection {
   instructions?: string;
 }
 
+export interface RunnerSectionWindow {
+  sectionId: string;
+  startOffsetSeconds: number;
+  endOffsetSeconds: number;
+}
+
 interface ExamRunnerProps {
   attemptId: string;
   title: string;
@@ -40,6 +50,8 @@ interface ExamRunnerProps {
   sections: RunnerSection[];
   initialAnswers: Record<string, AnswerValue>;
   initialRemainingSeconds: number;
+  initialElapsedSeconds?: number;
+  sectionWindows?: RunnerSectionWindow[];
   showTimer: boolean;
   allowReview: boolean;
 }
@@ -84,6 +96,8 @@ export function ExamRunner({
   sections,
   initialAnswers,
   initialRemainingSeconds,
+  initialElapsedSeconds = 0,
+  sectionWindows,
   showTimer,
   allowReview,
 }: ExamRunnerProps) {
@@ -96,10 +110,12 @@ export function ExamRunner({
   const [error, setError] = useState<string | null>(null);
   const [confirming, setConfirming] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const [integritySignalCount, setIntegritySignalCount] = useState(0);
   const [, startTransition] = useTransition();
   const submittedRef = useRef(false);
   const mountedRef = useRef(true);
   const timersRef = useRef(new Map<string, number>());
+  const loggedEventsRef = useRef(new Map<string, number>());
   const deadlineRef = useRef(Date.now() + initialRemainingSeconds * 1000);
   const storageKey = `examforge:attempt:${attemptId}`;
 
@@ -148,6 +164,50 @@ export function ExamRunner({
   }, [remaining, doSubmit]);
 
   useEffect(() => {
+    const throttleMs = 4_000;
+
+    function log(type: "tab_hidden" | "window_blur" | "paste" | "copy") {
+      if (submittedRef.current) return;
+      const now = Date.now();
+      const last = loggedEventsRef.current.get(type) ?? 0;
+      if (now - last < throttleMs) return;
+      loggedEventsRef.current.set(type, now);
+      void logAttemptEventAction({
+        attemptId,
+        type,
+        payload: { at: new Date(now).toISOString() },
+      })
+        .then(() => {
+          if (mountedRef.current) {
+            setIntegritySignalCount((count) => count + 1);
+          }
+        })
+        .catch(() => {
+          // Integrity signals are advisory; a failed log must never block the exam.
+        });
+    }
+
+    const onVisibility = () => {
+      if (document.visibilityState === "hidden") log("tab_hidden");
+    };
+    const onBlur = () => log("window_blur");
+    const onPaste = () => log("paste");
+    const onCopy = () => log("copy");
+
+    document.addEventListener("visibilitychange", onVisibility);
+    window.addEventListener("blur", onBlur);
+    document.addEventListener("paste", onPaste);
+    document.addEventListener("copy", onCopy);
+
+    return () => {
+      document.removeEventListener("visibilitychange", onVisibility);
+      window.removeEventListener("blur", onBlur);
+      document.removeEventListener("paste", onPaste);
+      document.removeEventListener("copy", onCopy);
+    };
+  }, [attemptId]);
+
+  useEffect(() => {
     if (Object.keys(initialAnswers).length > 0) return;
 
     try {
@@ -170,11 +230,44 @@ export function ExamRunner({
     }
   }, [attemptId, initialAnswers, storageKey]);
 
-  const question = questions[current];
+  const elapsed = initialElapsedSeconds + Math.max(0, initialRemainingSeconds - remaining);
+  const sectionTiming = Boolean(sectionWindows && sectionWindows.length > 0);
+  const firstWindow = sectionWindows?.[0];
+  const activeWindow = sectionTiming
+    ? (sectionWindows?.find(
+        (window) => elapsed >= window.startOffsetSeconds && elapsed < window.endOffsetSeconds,
+      ) ?? (firstWindow && elapsed < firstWindow.startOffsetSeconds ? firstWindow : null))
+    : null;
+  const activeSectionId = activeWindow?.sectionId ?? null;
+  const sectionQuestions = sectionTiming
+    ? questions.filter((item) => item.sectionId === activeSectionId)
+    : questions;
+  const currentQuestion = questions[current];
+  const question =
+    sectionTiming && activeSectionId && currentQuestion?.sectionId !== activeSectionId
+      ? (sectionQuestions[0] ?? currentQuestion)
+      : currentQuestion;
   const currentAnswer = question ? answers[question.id] : null;
   const answeredCount = questions.filter((item) => isAnswered(answers[item.id])).length;
   const unanswered = questions.length - answeredCount;
   const section = sections.find((item) => item.id === question?.sectionId);
+  const activeSection = sections.find((item) => item.id === activeSectionId);
+  const sectionRemaining = activeWindow
+    ? Math.max(0, activeWindow.endOffsetSeconds - elapsed)
+    : null;
+  const sectionAnsweredCount = sectionQuestions.filter((item) =>
+    isAnswered(answers[item.id]),
+  ).length;
+  const visibleIndex = sectionQuestions.findIndex((item) => item.id === question?.id);
+  const questionNumber = sectionTiming ? visibleIndex + 1 : current + 1;
+  const questionTotal = sectionTiming ? sectionQuestions.length : questions.length;
+
+  useEffect(() => {
+    if (!sectionTiming || !activeSectionId) return;
+    if (questions[current]?.sectionId === activeSectionId) return;
+    const firstIndex = questions.findIndex((item) => item.sectionId === activeSectionId);
+    if (firstIndex >= 0) setCurrent(firstIndex);
+  }, [activeSectionId, current, questions, sectionTiming]);
 
   function scheduleSave(questionId: string, response: AnswerValue | null) {
     const existing = timersRef.current.get(questionId);
@@ -196,7 +289,11 @@ export function ExamRunner({
 
         if (!result.ok) {
           setSaveState("error");
-          setError(result.error ?? "Could not save that answer.");
+          setError(
+            result.sectionClosed
+              ? "That section closed before the answer was saved."
+              : (result.error ?? "Could not save that answer."),
+          );
           return;
         }
 
@@ -240,15 +337,34 @@ export function ExamRunner({
   }
 
   function go(direction: -1 | 1) {
-    setCurrent((index) => Math.min(questions.length - 1, Math.max(0, index + direction)));
+    const list = sectionTiming ? sectionQuestions : questions;
+    const index = list.findIndex((item) => item.id === question?.id);
+    const target = list[Math.min(list.length - 1, Math.max(0, index + direction))];
+    if (!target) return;
+    const targetIndex = questions.findIndex((item) => item.id === target.id);
+    if (targetIndex >= 0) setCurrent(targetIndex);
   }
 
   return (
     <div className="min-h-screen">
+      <span className="hidden" data-testid="integrity-signal-count">
+        {integritySignalCount}
+      </span>
       <header className="sticky top-0 z-30 border-b border-white/8 bg-[#05080c]/90 backdrop-blur">
         <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6">
           <div className="min-w-0">
             <p className="truncate text-sm font-semibold text-slate-100">{title}</p>
+            {showTimer && activeSection && sectionRemaining !== null ? (
+              <p
+                className={cn(
+                  "mt-0.5 text-[11px]",
+                  sectionRemaining <= 60 ? "text-red-300" : "text-emerald-300/80",
+                )}
+                aria-live="polite"
+              >
+                {activeSection.title} · {formatClock(Math.ceil(sectionRemaining))} left in section
+              </p>
+            ) : null}
             <p className="mt-0.5 flex items-center gap-2 text-[11px] text-slate-500">
               <span>
                 {answeredCount}/{questions.length} answered
@@ -327,7 +443,7 @@ export function ExamRunner({
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-2 text-xs text-slate-500">
                   <span className="rounded-md bg-white/5 px-2 py-0.5 font-semibold text-slate-300">
-                    Question {current + 1} of {questions.length}
+                    Question {questionNumber} of {questionTotal}
                   </span>
                   {section && sections.length > 1 ? <span>{section.title}</span> : null}
                   {question.topic ? <span>· {question.topic}</span> : null}
@@ -337,6 +453,12 @@ export function ExamRunner({
                   {question.negativeMarks ? ` · −${question.negativeMarks} wrong` : ""}
                 </span>
               </div>
+
+              {sectionTiming && activeSection?.instructions ? (
+                <p className="mt-3 rounded-lg border border-white/8 bg-white/[0.03] px-3 py-2 text-xs leading-relaxed text-slate-400">
+                  {activeSection.instructions}
+                </p>
+              ) : null}
 
               <p className="mt-4 text-base leading-relaxed whitespace-pre-wrap text-slate-100">
                 {question.prompt}
@@ -467,7 +589,7 @@ export function ExamRunner({
                   <button
                     type="button"
                     onClick={() => go(-1)}
-                    disabled={current === 0}
+                    disabled={visibleIndex <= 0}
                     className="inline-flex h-9 items-center gap-1 rounded-lg border border-white/15 px-3 text-sm text-slate-200 transition hover:border-white/30 hover:bg-white/5 disabled:opacity-40"
                   >
                     <ChevronLeft className="size-4" /> Previous
@@ -475,7 +597,7 @@ export function ExamRunner({
                   <button
                     type="button"
                     onClick={() => go(1)}
-                    disabled={current === questions.length - 1}
+                    disabled={visibleIndex < 0 || visibleIndex >= sectionQuestions.length - 1}
                     className="inline-flex h-9 items-center gap-1 rounded-lg border border-white/15 px-3 text-sm text-slate-200 transition hover:border-white/30 hover:bg-white/5 disabled:opacity-40"
                   >
                     Next <ChevronRight className="size-4" />
@@ -492,13 +614,17 @@ export function ExamRunner({
           <aside className="card-surface h-fit rounded-xl p-4 lg:sticky lg:top-24">
             <div className="flex items-center justify-between">
               <h2 className="text-xs font-semibold tracking-wide text-slate-400 uppercase">
-                Question palette
+                {sectionTiming ? "Section palette" : "Question palette"}
               </h2>
-              <span className="text-[11px] text-slate-500">{answeredCount} answered</span>
+              <span className="text-[11px] text-slate-500">
+                {sectionTiming ? sectionAnsweredCount : answeredCount} answered
+              </span>
             </div>
             <div className="mt-3 grid grid-cols-6 gap-1.5 lg:grid-cols-5">
-              {questions.map((item, index) => {
+              {sectionQuestions.map((item) => {
                 const answered = isAnswered(answers[item.id]);
+                const index = questions.findIndex((questionItem) => questionItem.id === item.id);
+                if (index < 0) return null;
                 return (
                   <button
                     key={item.id}
@@ -526,6 +652,9 @@ export function ExamRunner({
               </p>
               <p className="flex items-center gap-2">
                 <span className="size-2 rounded-sm border border-white/20" /> Not answered
+              </p>
+              <p className="pt-1 text-[11px] leading-relaxed text-slate-600">
+                Tab switches and copy/paste are logged for the test owner.
               </p>
             </div>
 

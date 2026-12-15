@@ -69,21 +69,25 @@ Legend: `[x]` done · `[~]` in progress · `[ ]` not started
 
 **Phase 2 demo note:** manual flow, typed-PDF import, publish, timed attempt, autosave/resume, results review and score breakdown all pass browser verification. Two-column layouts, pages with diagrams and scanned papers still need manual review or later ingestion work.
 
+**Phase 3 demo note:** fill-in-the-blank import, inline answers, section timers, integrity signals, topic/type breakdowns and loading states are covered by unit tests and the import/browser verification scripts. When Gemini returns a transient 503, the heuristic parser still produces a reviewable draft.
+
 ---
 
 ## Phase 3 — Exam engine hardening
 
 - [x] All MVP question types end-to-end (single, multi, true/false, numeric, short answer)
-- [ ] Section-wise timing and marks
+- [x] Section-wise timing and marks
 - [~] Negative marking per question (section-level override later)
 - [x] Shuffle questions/options with stable server-side order
 - [x] Attempts-allowed policy and resume rules
 - [x] Answer review UI with explanations
-- [x] Result breakdown by section and difficulty (topic/type later)
-- [ ] Integrity event capture (blur, paste) + owner view
-- [ ] Server deadline enforcement tests
+- [x] Result breakdown by section, topic, difficulty and question type
+- [x] Integrity event capture (tab hidden, focus loss, paste, copy) + owner view
+- [x] Server deadline and section-window enforcement tests
 
 **Exit:** every exam setting behaves as documented; deadlines cannot be bypassed client-side.
+
+**Phase 3 notes:** section timers activate only when every used section has a duration; the overall test duration caps the final window. Otherwise the attempt keeps one overall timer. Section-level negative-mark overrides remain deferred. Fill-in-the-blank PDFs with inline `Answer:`/`Ans:` lines are imported as short-answer or numeric questions, and Gemini is attempted even when the heuristic finds no numbered questions.
 
 ---
 

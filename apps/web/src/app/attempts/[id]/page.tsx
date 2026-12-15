@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { notFound, redirect } from "next/navigation";
 import { ExamRunner } from "@/components/attempts/exam-runner";
-import type { AnswerValue } from "@examforge/core";
+import { buildSectionWindows, type AnswerValue } from "@examforge/core";
 import { requireUser } from "@/lib/auth";
 import { getAnswersForAttempt, getAttemptForUser } from "@/lib/tests/queries";
 
@@ -41,7 +41,23 @@ export default async function AttemptPage({ params }: { params: Promise<{ id: st
     topic: question.topic,
   }));
 
-  const remainingSeconds = Math.max(0, Math.ceil((attempt.endsAt.getTime() - Date.now()) / 1000));
+  const now = Date.now();
+  const sectionWindows = buildSectionWindows({
+    sections: snapshot.sections,
+    questions: snapshot.questions,
+    startedAt: attempt.startedAt,
+    overallEndsAt: attempt.endsAt,
+    enabled: snapshot.sections.some((section) => (section.durationMinutes ?? 0) > 0),
+  })?.map((window) => ({
+    sectionId: window.sectionId,
+    startOffsetSeconds: Math.max(
+      0,
+      Math.floor((window.startsAt - attempt.startedAt.getTime()) / 1000),
+    ),
+    endOffsetSeconds: Math.max(0, Math.floor((window.endsAt - attempt.startedAt.getTime()) / 1000)),
+  }));
+  const remainingSeconds = Math.max(0, Math.ceil((attempt.endsAt.getTime() - now) / 1000));
+  const initialElapsedSeconds = Math.max(0, Math.floor((now - attempt.startedAt.getTime()) / 1000));
 
   return (
     <ExamRunner
@@ -55,6 +71,8 @@ export default async function AttemptPage({ params }: { params: Promise<{ id: st
       }))}
       initialAnswers={initialAnswers}
       initialRemainingSeconds={remainingSeconds}
+      initialElapsedSeconds={initialElapsedSeconds}
+      sectionWindows={sectionWindows}
       showTimer={snapshot.settings.showTimer}
       allowReview={snapshot.settings.allowReviewBeforeSubmit}
     />

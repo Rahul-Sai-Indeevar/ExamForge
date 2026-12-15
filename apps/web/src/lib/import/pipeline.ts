@@ -45,19 +45,14 @@ export async function ingestPdf(data: ArrayBuffer): Promise<IngestedPdf> {
 
   const heuristic = parsePdfText(extraction.pages);
 
-  if (heuristic.questions.length === 0) {
-    throw new ImportError(
-      "no_questions",
-      "No numbered questions were detected. The layout may use an unsupported numbering style. Try the manual editor or a cleaner PDF.",
-    );
-  }
-
+  // Do not reject a paper just because the heuristic missed the numbering.
+  // Gemini can still structure free-form and fill-in-the-blank papers.
   const structured = await structureWithGemini(extraction.pages, heuristic);
 
   if (structured.document.questions.length === 0) {
     throw new ImportError(
       "no_questions",
-      "The parser could not build any questions. Try the manual editor or upload a clearer PDF.",
+      "No questions could be read from this PDF. The layout may use an unsupported numbering style. Try the manual editor or upload a cleaner PDF.",
     );
   }
 

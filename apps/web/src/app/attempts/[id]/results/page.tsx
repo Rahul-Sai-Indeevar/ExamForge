@@ -8,6 +8,7 @@ import {
   Clock,
   MinusCircle,
   RotateCcw,
+  ShieldAlert,
   Trophy,
   XCircle,
 } from "lucide-react";
@@ -23,7 +24,12 @@ import { Badge } from "@/components/ui/form";
 import { startAttemptAction } from "@/lib/attempts/actions";
 import { requireUser } from "@/lib/auth";
 import { formatDateTime, formatDuration } from "@/lib/format";
-import { getAnswersForAttempt, getAttemptForUser, getTestById } from "@/lib/tests/queries";
+import {
+  getAnswersForAttempt,
+  getAttemptEvents,
+  getAttemptForUser,
+  getTestById,
+} from "@/lib/tests/queries";
 
 export const metadata: Metadata = {
   title: "Results",
@@ -145,7 +151,10 @@ export default async function ResultsPage({ params }: { params: Promise<{ id: st
     );
   }
 
-  const answerRows = await getAnswersForAttempt(id);
+  const [answerRows, attemptEventRows] = await Promise.all([
+    getAnswersForAttempt(id),
+    getAttemptEvents(id),
+  ]);
   const submitted: SubmittedAnswer[] = answerRows.map((row) => ({
     questionId: row.questionId,
     response: row.response,
@@ -167,6 +176,24 @@ export default async function ResultsPage({ params }: { params: Promise<{ id: st
   const passed = graded.percentage >= snapshot.settings.passPercentage;
   const resultByQuestion = new Map(graded.results.map((result) => [result.questionId, result]));
   const sectionLabels = new Map(snapshot.sections.map((section) => [section.id, section.title]));
+  const typeLabels = new Map([
+    ["single_choice", "Single choice"],
+    ["multi_choice", "Multiple choice"],
+    ["true_false", "True / false"],
+    ["numeric", "Numeric"],
+    ["short_answer", "Short answer"],
+  ]);
+  const isTestOwner = Boolean(test && test.ownerId === user.id);
+  const integrityCounts = new Map<string, number>();
+  for (const event of attemptEventRows) {
+    integrityCounts.set(event.type, (integrityCounts.get(event.type) ?? 0) + 1);
+  }
+  const integrityLabels: Record<string, string> = {
+    tab_hidden: "Tab hidden",
+    window_blur: "Window focus lost",
+    paste: "Paste",
+    copy: "Copy",
+  };
 
   return (
     <div className="min-h-screen">
@@ -285,10 +312,40 @@ export default async function ResultsPage({ params }: { params: Promise<{ id: st
           />
         </section>
 
-        {graded.bySection.length > 0 ? (
+        {graded.bySection.length +
+          graded.byTopic.length +
+          graded.byDifficulty.length +
+          graded.byType.length >
+        0 ? (
           <section className="grid gap-3 lg:grid-cols-2">
             <Breakdown title="By section" rows={graded.bySection} labels={sectionLabels} />
+            <Breakdown title="By topic" rows={graded.byTopic} />
             <Breakdown title="By difficulty" rows={graded.byDifficulty} />
+            <Breakdown title="By question type" rows={graded.byType} labels={typeLabels} />
+          </section>
+        ) : null}
+
+        {isTestOwner && attemptEventRows.length > 0 ? (
+          <section className="rounded-xl border border-amber-400/20 bg-amber-400/[0.04] p-4">
+            <div className="flex items-center gap-2">
+              <ShieldAlert className="size-4 text-amber-300" />
+              <h2 className="text-sm font-semibold text-slate-100">Integrity signals</h2>
+            </div>
+            <p className="mt-1 text-xs leading-relaxed text-slate-400">
+              Advisory only. These signals are recorded for the test owner and do not change the
+              score automatically.
+            </p>
+            <div className="mt-3 flex flex-wrap gap-2">
+              {Array.from(integrityCounts.entries()).map(([type, count]) => (
+                <span
+                  key={type}
+                  className="rounded-md border border-white/10 bg-black/20 px-2 py-1 text-[11px] text-slate-300"
+                >
+                  {integrityLabels[type] ?? type}:{" "}
+                  <strong className="text-slate-100">{count}</strong>
+                </span>
+              ))}
+            </div>
           </section>
         ) : null}
 

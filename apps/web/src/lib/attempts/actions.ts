@@ -1,7 +1,9 @@
 "use server";
 
 import {
+  buildSectionWindows,
   DEFAULT_TEST_SETTINGS,
+  getActiveSectionWindow,
   gradeAttempt,
   type AttemptSnapshot,
   type Difficulty,
@@ -12,7 +14,7 @@ import {
 import { and, count, desc, eq, inArray, isNull } from "drizzle-orm";
 import { redirect } from "next/navigation";
 import { z } from "zod";
-import { answers, attempts, getDb, tests } from "@examforge/db";
+import { answers, attemptEvents, attempts, getDb, tests } from "@examforge/db";
 import { requireUser } from "@/lib/auth";
 import { normaliseResponse } from "@/lib/attempts/normalise";
 import {
@@ -142,7 +144,18 @@ export async function startAttemptAction(testId: string): Promise<void> {
   }));
 
   const startedAt = new Date();
-  const endsAt = new Date(startedAt.getTime() + settings.durationMinutes * 60_000);
+  const overallEndsAt = new Date(startedAt.getTime() + settings.durationMinutes * 60_000);
+  const sectionWindows = buildSectionWindows({
+    sections: snapshotSections,
+    questions: snapshotQuestions,
+    startedAt,
+    overallEndsAt,
+    enabled: snapshotSections.some((section) => (section.durationMinutes ?? 0) > 0),
+  });
+  const lastWindow = sectionWindows?.[sectionWindows.length - 1];
+  const endsAt = lastWindow
+    ? new Date(Math.min(overallEndsAt.getTime(), lastWindow.endsAt))
+    : overallEndsAt;
 
   const snapshot: AttemptSnapshot = {
     testId: test.id,
@@ -194,6 +207,7 @@ export interface SaveAnswerResult {
   ok: boolean;
   error?: string;
   expired?: boolean;
+  sectionClosed?: boolean;
   savedAt?: string;
 }
 
@@ -207,13 +221,35 @@ export async function saveAnswerAction(input: unknown): Promise<SaveAnswerResult
   if (attempt.status !== "in_progress") {
     return { ok: false, error: "This attempt is already submitted." };
   }
-  if (attempt.endsAt.getTime() <= Date.now()) return { ok: false, expired: true };
+
+  const now = Date.now();
+  if (attempt.endsAt.getTime() <= now) return { ok: false, expired: true };
 
   const snapshot = attempt.snapshot;
   if (!snapshot) return { ok: false, error: "Attempt snapshot is missing." };
 
   const question = snapshot.questions.find((item) => item.id === parsed.data.questionId);
   if (!question) return { ok: false, error: "Question not found in this attempt." };
+
+  const sectionWindows = buildSectionWindows({
+    sections: snapshot.sections,
+    questions: snapshot.questions,
+    startedAt: attempt.startedAt,
+    overallEndsAt: attempt.endsAt,
+    enabled: snapshot.sections.some((section) => (section.durationMinutes ?? 0) > 0),
+  });
+
+  if (sectionWindows) {
+    const activeSection = getActiveSectionWindow(sectionWindows, now);
+    if (!activeSection) return { ok: false, expired: true };
+    if (question.sectionId !== activeSection.sectionId) {
+      return {
+        ok: false,
+        sectionClosed: true,
+        error: "That section is closed. Answers can only be changed in the active section.",
+      };
+    }
+  }
 
   const response = normaliseResponse(question, parsed.data.response);
   if (response === undefined)
@@ -240,6 +276,42 @@ export async function saveAnswerAction(input: unknown): Promise<SaveAnswerResult
   await db.update(attempts).set({ updatedAt: savedAt }).where(eq(attempts.id, attempt.id));
 
   return { ok: true, savedAt: savedAt.toISOString() };
+}
+
+const integrityEventSchema = z.object({
+  attemptId: z.string().uuid(),
+  type: z.enum(["tab_hidden", "window_blur", "paste", "copy"]),
+  payload: z.record(z.unknown()).optional(),
+});
+
+/**
+ * Advisory integrity signals from the attempt runner. They are recorded for
+ * the test owner and never change a score automatically.
+ */
+export async function logAttemptEventAction(input: unknown): Promise<void> {
+  const parsed = integrityEventSchema.safeParse(input);
+  if (!parsed.success) return;
+
+  const user = await requireUser();
+  const attempt = await getAttemptForUser(parsed.data.attemptId, user.id);
+  if (!attempt || attempt.status !== "in_progress") return;
+  if (attempt.endsAt.getTime() <= Date.now()) return;
+
+  const db = getDb();
+  const now = new Date();
+  const flags = Array.from(new Set([...(attempt.integrityFlags ?? []), parsed.data.type]));
+
+  await db.insert(attemptEvents).values({
+    attemptId: attempt.id,
+    type: parsed.data.type,
+    payload: parsed.data.payload ?? {},
+    createdAt: now,
+  });
+
+  await db
+    .update(attempts)
+    .set({ integrityFlags: flags, updatedAt: now })
+    .where(eq(attempts.id, attempt.id));
 }
 
 export async function submitAttemptAction(attemptId: string): Promise<void> {
@@ -274,9 +346,13 @@ export async function submitAttemptAction(attemptId: string): Promise<void> {
   });
 
   const submittedAt = new Date();
+  const allowedDurationSeconds = Math.max(
+    0,
+    Math.round((attempt.endsAt.getTime() - attempt.startedAt.getTime()) / 1000),
+  );
   const durationSeconds = Math.min(
     Math.max(0, Math.round((submittedAt.getTime() - attempt.startedAt.getTime()) / 1000)),
-    snapshot.settings.durationMinutes * 60,
+    allowedDurationSeconds,
   );
 
   const db = getDb();

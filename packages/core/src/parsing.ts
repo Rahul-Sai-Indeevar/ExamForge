@@ -35,9 +35,10 @@ interface ParsedAnswer {
   numeric?: number;
 }
 
-const QUESTION_START = /^(?:Q(?:uestion)?\s*\.?\s*)?(\d{1,3})\s*[.)]\s+(.+)$/i;
+const QUESTION_START = /^(?:Q(?:uestion)?\s*[.:]?\s*)?(\d{1,3})\s*[.):\-–—\]]\s+(.+)$/i;
 const SECTION_HEADER = /^(?:section|part)\s+[A-Z0-9]+\b[\s:.\-–—]*(.*)$/i;
 const ANSWER_HEADER = /^(?:answer\s*key|answers|answer\s*sheet|key)\b/i;
+const INLINE_ANSWER = /^(?:answer|ans|correct\s+answer|key)\s*[:\-–—]\s*(.+)$/i;
 const LETTER_OPTION = /^\(?([A-Ha-h])\)?[.)]\s+(.+)$/;
 const NUMERIC_OPTION = /^\(([1-8])\)\s+(.+)$/;
 const PAGE_NOISE = /^(?:page\s+\d+(?:\s+of\s+\d+)?|\d{1,3})$/i;
@@ -201,6 +202,32 @@ function parseAnswerKey(lines: string[], warnings: string[]): Map<string, Parsed
   return answers;
 }
 
+function buildInlineAnswer(raw: string, options: QuestionOption[]): ParsedAnswer {
+  const cleaned = raw.trim();
+  const lookup = cleaned.replace(/[.;:]+$/, "").trim();
+  const parts = lookup
+    .split(/\s*(?:[,&/]|\band\b)\s*/i)
+    .map(normaliseLabel)
+    .filter(Boolean);
+
+  const labels = parts
+    .map((part) => options.find((option) => option.label.toUpperCase() === part)?.label)
+    .filter((label): label is string => Boolean(label));
+
+  if (labels.length === 0) {
+    const byText = options.find(
+      (option) => option.text.trim().toLowerCase() === lookup.toLowerCase(),
+    );
+    if (byText) labels.push(byText.label);
+  }
+
+  const numericText = lookup.replace(/,/g, "");
+  const numeric =
+    options.length === 0 && /^-?\d+(?:\.\d+)?$/.test(numericText) ? Number(numericText) : undefined;
+
+  return { raw: cleaned, labels, numeric };
+}
+
 function parseQuestion(
   block: RawQuestion,
   answer: ParsedAnswer | undefined,
@@ -210,10 +237,17 @@ function parseQuestion(
   const rawLines = block.lines.flatMap(splitInlineOptions);
   const optionList: QuestionOption[] = [];
   const promptLines: string[] = [];
+  let inlineAnswer: string | undefined;
   let hasOptions = false;
 
   for (const line of rawLines) {
     if (!line) continue;
+
+    const inlineMatch = INLINE_ANSWER.exec(line);
+    if (inlineMatch) {
+      inlineAnswer = inlineMatch[1]?.trim() || undefined;
+      continue;
+    }
 
     const optionMatch = LETTER_OPTION.exec(line) ?? NUMERIC_OPTION.exec(line);
     if (optionMatch) {
@@ -243,6 +277,12 @@ function parseQuestion(
   const prompt = promptLines.join("\n").trim();
   const marks = detectMarks([prompt, ...block.lines].join(" "), options.defaultMarks ?? 1);
   const sectionTopic = cleanSectionTitle(block.section);
+  const effectiveAnswer =
+    answer && answer.raw.trim().length > 0
+      ? answer
+      : inlineAnswer
+        ? buildInlineAnswer(inlineAnswer, optionList)
+        : answer;
 
   let type: QuestionType = "short_answer";
   let correctAnswer: AnswerValue = "";
@@ -253,14 +293,14 @@ function parseQuestion(
     type = "single_choice";
     confidence += 0.15;
 
-    if (answer && answer.labels.length > 0) {
-      const valid = answer.labels.filter((label) =>
+    if (effectiveAnswer && effectiveAnswer.labels.length > 0) {
+      const valid = effectiveAnswer.labels.filter((label) =>
         optionList.some((option) => option.label === label),
       );
 
-      if (valid.length !== answer.labels.length) {
+      if (valid.length !== effectiveAnswer.labels.length) {
         warnings.push(
-          `Question ${block.number}: answer key contains labels that are not options (${answer.labels.join(
+          `Question ${block.number}: answer key contains labels that are not options (${effectiveAnswer.labels.join(
             ", ",
           )}).`,
         );
@@ -276,17 +316,17 @@ function parseQuestion(
   } else if (optionList.length === 1) {
     warnings.push(`Question ${block.number}: only one option detected.`);
     type = "single_choice";
-    correctAnswer = answer?.labels[0] ?? "";
-    matchedAnswer = Boolean(answer?.labels.length);
+    correctAnswer = effectiveAnswer?.labels[0] ?? "";
+    matchedAnswer = Boolean(effectiveAnswer?.labels.length);
     confidence -= 0.1;
-  } else if (answer?.numeric !== undefined) {
+  } else if (effectiveAnswer?.numeric !== undefined) {
     type = "numeric";
-    correctAnswer = answer.numeric;
+    correctAnswer = effectiveAnswer.numeric;
     matchedAnswer = true;
     confidence += 0.1;
-  } else if (answer && answer.raw) {
+  } else if (effectiveAnswer && effectiveAnswer.raw) {
     type = "short_answer";
-    correctAnswer = answer.raw;
+    correctAnswer = effectiveAnswer.raw;
     matchedAnswer = true;
     confidence += 0.1;
   } else {
@@ -307,7 +347,7 @@ function parseQuestion(
     number: block.number,
     prompt,
     options: optionList,
-    correctLabels: answer?.labels ?? [],
+    correctLabels: effectiveAnswer?.labels ?? [],
     correctAnswer,
     type,
     explanation: undefined,
@@ -412,7 +452,11 @@ export function parsePdfText(
     );
   } else {
     if (answerHeaderIndex < 0) {
-      warnings.unshift("No answer key section was detected. Add correct answers in review.");
+      warnings.unshift(
+        missingKeys > 0
+          ? "No answer key section was detected. Add correct answers in review."
+          : "No separate answer key section was detected; inline answers were used. Verify them in review.",
+      );
     } else if (missingKeys > 0) {
       warnings.push(`${missingKeys} question(s) are missing an answer key entry.`);
     }

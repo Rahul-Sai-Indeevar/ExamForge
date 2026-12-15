@@ -530,7 +530,8 @@ export function TestEditor({ testId, initial, meta }: TestEditorProps) {
                   className="h-8 w-auto min-w-44 flex-1 border-transparent bg-transparent px-1 font-semibold focus:border-emerald-400/40"
                 />
                 <span className="text-xs text-slate-500">
-                  {entries.length} question{entries.length === 1 ? "" : "s"}
+                  {entries.length} question{entries.length === 1 ? "" : "s"} ·{" "}
+                  {entries.reduce((sum, entry) => sum + entry.question.marks, 0)} marks
                 </span>
                 <Input
                   aria-label={`Section ${sectionIndex + 1} duration in minutes`}
@@ -546,7 +547,7 @@ export function TestEditor({ testId, initial, meta }: TestEditorProps) {
                   }
                   placeholder="Duration"
                   className="h-8 w-24 text-xs"
-                  title="Optional section time limit (minutes)"
+                  title="Set a duration on every used section to enable section timers."
                 />
                 <button
                   type="button"

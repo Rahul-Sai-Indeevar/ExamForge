@@ -138,4 +138,93 @@ B. Two`,
     expect(document.questions[0]!.sourcePage).toBe(3);
     expect(document.questions[1]!.prompt).toBe("Pick another.");
   });
+
+  it("parses fill-in-the-blank papers with inline answers and no options", () => {
+    const document = parsePdfText([
+      {
+        pageNumber: 1,
+        text: `Physics Fill in the Blanks
+1. The SI unit of force is ______.
+Answer: newton
+2. 2 + 2 = ______.
+Ans: 4
+Q3: Light travels in a straight line. (True/False)
+Answer: True`,
+      },
+    ]);
+
+    expect(document.questions).toHaveLength(3);
+
+    const first = document.questions[0]!;
+    expect(first.type).toBe("short_answer");
+    expect(first.options).toEqual([]);
+    expect(first.prompt).toBe("The SI unit of force is ______.");
+    expect(first.correctAnswer).toBe("newton");
+
+    const second = document.questions[1]!;
+    expect(second.type).toBe("numeric");
+    expect(second.correctAnswer).toBe(4);
+    expect(second.prompt).toBe("2 + 2 = ______.");
+
+    const third = document.questions[2]!;
+    expect(third.type).toBe("short_answer");
+    expect(third.prompt).toBe("Light travels in a straight line. (True/False)");
+    expect(third.correctAnswer).toBe("True");
+
+    expect(document.warnings.join(" ")).toMatch(/inline answers/i);
+    expect(document.warnings.join(" ")).not.toMatch(/correct answer missing/i);
+  });
+
+  it("accepts Q.1 and Q2 numbering styles", () => {
+    const document = parsePdfText([
+      {
+        pageNumber: 1,
+        text: `Q.1. Name the process plants use to make food.
+Answer: photosynthesis
+Q2: Name the gas animals breathe in.
+Answer: oxygen`,
+      },
+    ]);
+
+    expect(document.questions).toHaveLength(2);
+    expect(document.questions[0]!.prompt).toBe("Name the process plants use to make food.");
+    expect(document.questions[0]!.correctAnswer).toBe("photosynthesis");
+    expect(document.questions[1]!.prompt).toBe("Name the gas animals breathe in.");
+    expect(document.questions[1]!.correctAnswer).toBe("oxygen");
+  });
+
+  it("maps an inline answer to an option label when options exist", () => {
+    const document = parsePdfText([
+      {
+        pageNumber: 1,
+        text: `1. Capital of France?
+A. Paris
+B. Rome
+C. Berlin
+Answer: A`,
+      },
+    ]);
+
+    expect(document.questions).toHaveLength(1);
+    expect(document.questions[0]!.type).toBe("single_choice");
+    expect(document.questions[0]!.prompt).toBe("Capital of France?");
+    expect(document.questions[0]!.correctAnswer).toBe("A");
+  });
+
+  it("does not treat a decimal value at the start of a line as a new question", () => {
+    const document = parsePdfText([
+      {
+        pageNumber: 1,
+        text: `1. Convert the value below to metres.
+1.5 cm = ______
+Answer: 0.015 m
+2. Name the unit.
+Answer: metre`,
+      },
+    ]);
+
+    expect(document.questions).toHaveLength(2);
+    expect(document.questions[0]!.prompt).toContain("1.5 cm");
+    expect(document.questions[1]!.prompt).toBe("Name the unit.");
+  });
 });

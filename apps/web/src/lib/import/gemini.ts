@@ -249,19 +249,20 @@ function buildPrompt(pages: PdfPageText[], heuristic: ParsedDocument) {
     prompt: `You convert exam question papers into strict JSON for a mock-test app.
 
 TASK
-Extract every numbered question and its options from the PDF text below, and map the answer key to the question.
+Extract every numbered question and any options from the PDF text below. Map the answer key to the question, including answers written directly after a question.
 
 RULES
 - Use only content present in the text. Never invent questions, options, answers or explanations.
 - Preserve the original wording, numbers, units and symbols as plain text.
-- Remove page headers, footers and page numbers from question text.
+- Remove page headers, footers, page numbers and inline "Answer:" / "Ans:" labels from the question text.
+- A paper may have no options at all. For fill-in-the-blank, one-line answers, definitions or explanations, use short_answer and return an empty options array.
 - Type must be one of: single_choice, multi_choice, true_false, numeric, short_answer.
 - For single_choice / true_false, correctAnswer is ONE option label (e.g. "B").
 - For multi_choice, correctAnswer is a comma-separated list of ALL correct labels (e.g. "A, C").
-- For numeric, correctAnswer is the number as a string (e.g. "9.8").
-- For short_answer, correctAnswer is the expected text.
+- For numeric, correctAnswer is the number as a string (e.g. "9.8"). Use numeric when the expected answer is a number and there are no options.
+- For short_answer, correctAnswer is the expected text exactly as written.
 - If the answer key is missing for a question, use an empty string; do not guess.
-- option labels should be A, B, C... in the order shown.
+- option labels should be A, B, C... in the order shown. For short_answer and numeric, return [].
 - sourcePage is the PAGE number containing the question.
 - confidence is 0-1: how certain you are about the question, options and answer.
 - Keep the number of questions equal to the paper. Do not merge or split questions.

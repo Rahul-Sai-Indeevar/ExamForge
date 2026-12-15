@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { ArrowRight, History, Play, Trophy } from "lucide-react";
+import { ArrowRight, History, Play, ShieldAlert, Trophy } from "lucide-react";
 import { Badge, type BadgeTone } from "@/components/ui/form";
 import { requireUser } from "@/lib/auth";
 import { formatDateTime } from "@/lib/format";
@@ -94,6 +94,13 @@ export default async function AttemptsPage() {
                   <Badge tone={attemptTone(attempt.status)}>
                     {attempt.status.replace("_", " ")}
                   </Badge>
+                  {attempt.integrityFlags.length > 0 ? (
+                    <Badge tone="amber">
+                      <ShieldAlert className="mr-1 size-3" />
+                      {attempt.integrityFlags.length} signal
+                      {attempt.integrityFlags.length === 1 ? "" : "s"}
+                    </Badge>
+                  ) : null}
                 </div>
                 <p className="mt-1 text-xs text-slate-500">
                   Started {formatDateTime(attempt.startedAt)}

@@ -4,9 +4,9 @@
 
 Upload a PDF of questions and answers → review the parsed questions → publish a timed exam → attempt it anytime → get an automatic score with a full marks breakdown → retake it and see how much you improved → share it publicly, climb the leaderboard, and discover similar tests.
 
-> Status: **Phase 2 — Vertical slice** complete · Next: **Phase 3 exam engine hardening**
+> Status: **Phase 3 — Exam engine hardening** complete · Next: **Phase 4 history and improvement**
 >
-> Working today: manual test builder, typed-PDF import (Gemini + heuristic fallback), Review Studio, immutable publish, timed attempts with autosave/resume, instant scoring and answer review.
+> Working today: manual test builder, typed-PDF import for MCQ and fill-in-the-blank papers (Gemini + heuristic fallback), Review Studio, immutable publish, timed attempts with autosave/resume and section timers, advisory integrity signals, instant scoring and answer review.
 
 ---
 
@@ -237,6 +237,7 @@ upload
       └─ no text layer → clear "typed PDF only" error (Phase 7: OCR / vision)
   → heuristic parse
       (numbered questions, lettered or inline options, answer-key section,
+       inline Answer:/Ans: lines, fill-in-the-blank questions without options,
        marks, duration, confidence per question)
   → Gemini Flash structuring → zod-validated JSON
       └─ any failure or low question count → keep the heuristic document
@@ -302,10 +303,10 @@ Prompt work without a scoreboard is guesswork, so the eval harness lands with th
 - **Autosave:** each answer change is debounced to a server action and mirrored to `localStorage`, so a reload on the same device resumes the same attempt. Server state is the source of truth.
 - **Settings:** duration, negative marking, shuffle questions/options, attempts allowed, when to reveal answers (immediately / after deadline / never), pass mark, timer visibility. Settings are stored on the immutable version, so editing a draft never changes the live test.
 - **Attempts allowed:** enforced on start; a valid in-progress attempt resumes instead of consuming another attempt.
-- **Integrity signals** (tab blur, paste, devtools, rapid answer switching) are logged as **flags shown to the test owner** — never automatic bans. Honest practice matters more than policing. (Planned for Phase 3.)
+- **Integrity signals:** tab hiding, window focus loss, paste and copy events are stored in `attempt_events` and summarised for the test owner on results. They are advisory flags, never automatic bans, and a failed signal log never blocks the exam.
 - **Immutable attempts:** once submitted, the snapshot and marking scheme cannot change. Regrading is an explicit, auditable operation.
 - **Answer secrecy:** the attempt page sends only prompt, options and marks; correct answers and explanations stay in the server snapshot until results.
-- **Section timers:** sections exist on the version and in the attempt snapshot; per-section enforcement lands in Phase 3.
+- **Section timers:** when every used section has a duration, the server builds contiguous section windows from the attempt start. Saves outside the active section are rejected, the runner locks navigation to that section, and the overall duration caps the final window. If any used section lacks a duration, the test falls back to one overall timer. The editor shows section marks and durations.
 
 ---
 
@@ -359,8 +360,8 @@ Estimates assume **one developer, ~15–20 h/week**, including tests but excludi
 | 0 | **Foundations** | Monorepo, strict TS, CI, schema v0, Supabase wiring, design system, deploy skeleton, docs | CI green, app deployed, migrations generated, landing page live | 3–4 d | Complete |
 | 1 | **Auth & shell** | Email/password signup/login, profile trigger, dashboard shell, RLS applied and verified | A user can sign up, log in, see their dashboard; protected routes redirect; no cross-user reads | 3–4 d | Complete |
 | 2 | **Vertical slice** | Manual editor, PDF upload, extraction, heuristics, AI structuring, Review Studio, publish, timed attempt, scoring, results | A real 20-question typed paper goes PDF → score in < 5 min with ≤ 10% manual fixes; reload resumes; private data isolated | ~2 wk | Complete |
-| 3 | **Exam engine hardening** | All question types, sections, negative marking, auto-submit, answer review, breakdown UI | Deadline enforced server-side; every setting behaves as specified | 1.5 wk | Planned |
-| 4 | **History & improvement** | Attempt list, retake comparison, deltas, trend charts, weak topics | "You improved +12 marks; weak in Organic Chemistry" | 1 wk | Planned |
+| 3 | **Exam engine hardening** | All question types, sections, negative marking, auto-submit, answer review, breakdown UI | Deadline enforced server-side; every setting behaves as specified | 1.5 wk | Complete |
+| 4 | **History & improvement** | Attempt list, retake comparison, deltas, trend charts, weak topics | "You improved +12 marks; weak in Organic Chemistry" | 1 wk | Next |
 | 5 | **Public library** | Visibility, slugs, SEO pages, FTS + trigram search, filters, sort, pagination | Search + filters return correct, fast results | 1.5 wk | Planned |
 | 6 | **Leaderboards & recommendations** | Per-test and global boards, similar tests | Correct under ties and retakes; recommendations on results page | 1 wk | Planned |
 | 7 | **Robust ingestion** | Scans, handwriting via vision model, verification pass, confidence gating, image crops, eval harness | ≥ 90% answer-key accuracy on typed, ≥ 75% on handwritten; edit rate tracked | 2–3 wk | Planned |
@@ -384,6 +385,15 @@ Phase 2 shipped in this order:
 6. Publish immutable version + versioned exam settings.
 7. Exam runner: timer, palette, autosave, resume, auto-submit.
 8. Scoring + results breakdown and answer review.
+
+Phase 3 shipped in this order:
+
+1. Fill-in-the-blank and inline-answer import, including a Gemini fallback path when the heuristic finds no numbered questions.
+2. Section-window timing and section marks, enforced in the save action and reflected in the runner.
+3. Integrity signal capture, attempt flags and an owner-only results summary.
+4. Topic and question-type breakdowns on results.
+5. Loading skeletons for dashboard, take and attempt routes to make navigation feel immediate.
+6. Unit tests for section windows and expanded parser coverage, plus short-answer coverage in `verify:import`.
 
 ---
 
@@ -493,9 +503,9 @@ Row Level Security policies live in `packages/db/sql/rls.sql` because they are t
 
 ## 16. Quality gates
 
-- **Unit tests (Vitest):** scoring, negative marking, multi-select partial credit, numeric tolerance, breakdown aggregation, parser heuristics, editor validation and answer normalisation.
-- **Integration:** RLS policies (a user must not read another user's private test or answers), plus `verify:auth` and `verify:import` scripts that create and clean up temporary users, storage objects and rows.
-- **E2E (Playwright):** landing/auth pages and the Phase 2 critical path `create → publish → attempt → score`; the typed-PDF import path has a dedicated browser script.
+- **Unit tests (Vitest):** scoring, negative marking, multi-select partial credit, numeric tolerance, breakdown aggregation, parser heuristics including fill-in-the-blank papers, section windows and deadline boundaries, editor validation and answer normalisation.
+- **Integration:** RLS policies (a user must not read another user's private test or answers), plus `verify:auth` and `verify:import` scripts that create and clean up temporary users, storage objects and rows. `verify:import` imports both an MCQ paper and a fill-in-the-blank paper, and accepts the heuristic fallback when Gemini is temporarily unavailable.
+- **E2E (Playwright):** landing/auth pages and the critical path `create → publish → attempt → score`, including a section timer and an integrity signal; the typed-PDF import path has a dedicated browser script.
 - **Parser eval job:** golden corpus metrics (F1, answer-key accuracy, edit rate) tracked per prompt/model change (Phase 7).
 - **CI:** `typecheck → lint → test → build` on every push and PR.
 

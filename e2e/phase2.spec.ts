@@ -59,6 +59,7 @@ test.describe("Phase 2: paper to score", () => {
         await page.getByTestId(`option-0-${index}`).fill(options[index]!);
       }
       await page.getByTestId("correct-0-1").check();
+      await page.getByLabel("Section 1 duration in minutes").fill("5");
 
       await page.getByTestId("save-draft").click();
       await expect(page.getByText(/Saved at/)).toBeVisible({ timeout: 15_000 });
@@ -77,12 +78,23 @@ test.describe("Phase 2: paper to score", () => {
       await page.waitForURL(/\/attempts\/[0-9a-f-]+/, { timeout: 30_000 });
 
       await expect(page.getByTestId("runner-question")).toBeVisible();
+      await expect(page.getByText(/left in section/)).toBeVisible();
+      await expect(page.getByText("Section palette")).toBeVisible();
       await page.getByTestId("answer-option-0-1").click();
       await expect(page.getByText("Saved", { exact: true })).toBeVisible({ timeout: 15_000 });
 
       await page.reload({ waitUntil: "networkidle" });
       await expect(page.getByTestId("answer-option-0-1")).toHaveAttribute("aria-pressed", "true", {
         timeout: 15_000,
+      });
+      await expect(page.getByText(/left in section/)).toBeVisible();
+
+      await page.waitForTimeout(1_000);
+      await page.evaluate(() => {
+        document.dispatchEvent(new Event("paste", { bubbles: true }));
+      });
+      await expect(page.getByTestId("integrity-signal-count")).toHaveText(/[1-9]\d*/, {
+        timeout: 10_000,
       });
 
       await page.getByTestId("submit-attempt").click();
@@ -93,6 +105,7 @@ test.describe("Phase 2: paper to score", () => {
       await expect(page.getByText("100%").first()).toBeVisible();
       await expect(page.getByText("Correct", { exact: true }).first()).toBeVisible();
       await expect(page.getByText("Newton").first()).toBeVisible();
+      await expect(page.getByText("Integrity signals")).toBeVisible();
 
       await page.goto("/dashboard/attempts", { waitUntil: "networkidle" });
       await expect(page.getByText(title).first()).toBeVisible();

@@ -4,6 +4,7 @@ import { DEFAULT_TEST_SETTINGS, type TestSettings } from "@examforge/core";
 import { and, asc, count, desc, eq, inArray, isNotNull, isNull, sql } from "drizzle-orm";
 import {
   answers,
+  attemptEvents,
   attempts,
   getDb,
   parseJobs,
@@ -19,6 +20,7 @@ export type SectionRow = typeof sections.$inferSelect;
 export type QuestionRow = typeof questions.$inferSelect;
 export type AttemptRow = typeof attempts.$inferSelect;
 export type AnswerRow = typeof answers.$inferSelect;
+export type AttemptEventRow = typeof attemptEvents.$inferSelect;
 export type ParseJobRow = typeof parseJobs.$inferSelect;
 
 export async function getOwnedTest(testId: string, userId: string): Promise<TestRow | null> {
@@ -253,6 +255,7 @@ export interface AttemptSummary {
   correctCount: number;
   wrongCount: number;
   unansweredCount: number;
+  integrityFlags: string[];
   startedAt: Date;
   submittedAt: Date | null;
 }
@@ -270,6 +273,7 @@ export async function listAttemptsForUser(userId: string): Promise<AttemptSummar
       correctCount: attempts.correctCount,
       wrongCount: attempts.wrongCount,
       unansweredCount: attempts.unansweredCount,
+      integrityFlags: attempts.integrityFlags,
       startedAt: attempts.startedAt,
       submittedAt: attempts.submittedAt,
     })
@@ -396,6 +400,15 @@ export async function getAttemptForUser(
 export async function getAnswersForAttempt(attemptId: string): Promise<AnswerRow[]> {
   const db = getDb();
   return db.select().from(answers).where(eq(answers.attemptId, attemptId));
+}
+
+export async function getAttemptEvents(attemptId: string): Promise<AttemptEventRow[]> {
+  const db = getDb();
+  return db
+    .select()
+    .from(attemptEvents)
+    .where(eq(attemptEvents.attemptId, attemptId))
+    .orderBy(asc(attemptEvents.createdAt));
 }
 
 export interface ImportJobSummary {
