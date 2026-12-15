@@ -8,8 +8,8 @@ const canRun = Boolean(projectUrl && secretKey);
 test.describe("Phase 2: paper to score", () => {
   test.skip(!canRun, "Supabase service credentials are required for the authenticated E2E test.");
 
-  test("create, publish, attempt and score a test", async ({ page }) => {
-    test.setTimeout(120_000);
+  test("create, publish, attempt, review, retake and compare a test", async ({ page }) => {
+    test.setTimeout(240_000);
 
     const stamp = Date.now().toString().slice(-10);
     const email = `phase2-${stamp}@examforge.test`;
@@ -53,12 +53,20 @@ test.describe("Phase 2: paper to score", () => {
 
       await page.getByTestId("test-title").fill(title);
       await page.getByTestId("question-prompt-0").fill("What is the SI unit of force?");
-
-      const options = ["Joule", "Newton", "Watt", "Pascal"];
-      for (let index = 0; index < options.length; index += 1) {
-        await page.getByTestId(`option-0-${index}`).fill(options[index]!);
+      const firstOptions = ["Joule", "Newton", "Watt", "Pascal"];
+      for (let index = 0; index < firstOptions.length; index += 1) {
+        await page.getByTestId(`option-0-${index}`).fill(firstOptions[index]!);
       }
       await page.getByTestId("correct-0-1").check();
+
+      await page.getByRole("button", { name: /Add question to Section 1/ }).click();
+      await page.getByTestId("question-prompt-1").fill("What is the SI unit of power?");
+      const secondOptions = ["Joule", "Newton", "Watt", "Pascal"];
+      for (let index = 0; index < secondOptions.length; index += 1) {
+        await page.getByTestId(`option-1-${index}`).fill(secondOptions[index]!);
+      }
+      await page.getByTestId("correct-1-2").check();
+
       await page.getByLabel("Section 1 duration in minutes").fill("5");
 
       await page.getByTestId("save-draft").click();
@@ -80,13 +88,30 @@ test.describe("Phase 2: paper to score", () => {
       await expect(page.getByTestId("runner-question")).toBeVisible();
       await expect(page.getByText(/left in section/)).toBeVisible();
       await expect(page.getByText("Section palette")).toBeVisible();
+
+      // JEE-style review controls: mark question 1 and move to question 2.
       await page.getByTestId("answer-option-0-1").click();
+      await page.getByTestId("mark-review-next").click();
+      await expect(page.getByText("Question 2 of 2")).toBeVisible();
+      await expect(page.getByTestId("palette-0")).toHaveAttribute("data-marked", "true");
+      await expect(page.getByTestId("palette-0")).toHaveAttribute("data-answered", "true");
+
+      // Clear response, verify last-question controls, then answer incorrectly.
+      await page.getByTestId("answer-option-1-0").click();
+      await expect(page.getByTestId("clear-response")).toBeEnabled();
+      await page.getByTestId("clear-response").click();
+      await expect(page.getByTestId("answer-option-1-0")).toHaveAttribute("aria-pressed", "false");
+      await expect(page.getByTestId("save-next")).toBeDisabled();
+      await expect(page.getByTestId("mark-review-next")).toBeDisabled();
+      await page.getByTestId("answer-option-1-0").click();
       await expect(page.getByText("Saved", { exact: true })).toBeVisible({ timeout: 15_000 });
 
       await page.reload({ waitUntil: "networkidle" });
       await expect(page.getByTestId("answer-option-0-1")).toHaveAttribute("aria-pressed", "true", {
         timeout: 15_000,
       });
+      await expect(page.getByTestId("palette-0")).toHaveAttribute("data-marked", "true");
+      await expect(page.getByTestId("palette-1")).toHaveAttribute("data-answered", "true");
       await expect(page.getByText(/left in section/)).toBeVisible();
 
       await page.waitForTimeout(1_000);
@@ -97,19 +122,81 @@ test.describe("Phase 2: paper to score", () => {
         timeout: 10_000,
       });
 
+      // Delay the submit POST so the immediate lock overlay and frozen timer are observable.
+      let delayedSubmit = false;
+      await page.route("**/attempts/**", async (route) => {
+        const request = route.request();
+        const pathname = new URL(request.url()).pathname;
+        if (
+          !delayedSubmit &&
+          request.method() === "POST" &&
+          /\/attempts\/[0-9a-f-]+$/.test(pathname)
+        ) {
+          delayedSubmit = true;
+          await new Promise((resolve) => setTimeout(resolve, 2_500));
+        }
+        await route.continue();
+      });
+
+      await page.getByTestId("submit-attempt").click();
+      await page.getByTestId("confirm-submit").click();
+      await expect(page.getByTestId("submit-lock-overlay")).toBeVisible();
+      await expect(page.getByTestId("answer-option-0-1")).toBeDisabled();
+      const timerText = await page.locator("header span.font-mono").textContent();
+      await page.waitForTimeout(1_100);
+      await expect(page.locator("header span.font-mono")).toHaveText(timerText ?? "");
+
+      await page.waitForURL(/\/attempts\/[0-9a-f-]+\/results/, { timeout: 30_000 });
+      await page.unroute("**/attempts/**");
+      await expect(page.getByRole("heading", { level: 1, name: title })).toBeVisible();
+      await expect(page.getByText("50%").first()).toBeVisible();
+      await expect(page.getByText("Correct", { exact: true }).first()).toBeVisible();
+      await expect(page.getByText("Newton").first()).toBeVisible();
+      await expect(page.getByText("Integrity signals")).toBeVisible();
+      await expect(page.getByTestId("comparison-previous")).toContainText("first graded attempt");
+      await expect(page.getByTestId("comparison-best")).toContainText("No earlier graded attempt");
+      await expect(page.getByTestId("weak-topics")).toContainText("Weak topics");
+      await expect(page.getByTestId("weak-topics")).toContainText("50%");
+
+      // Retake and answer both correctly, submitting immediately so the last pending
+      // debounced answer has to be flushed before grading.
+      await page.getByRole("button", { name: "Retake" }).click();
+      await page.waitForURL(/\/attempts\/[0-9a-f-]+$/, { timeout: 30_000 });
+      await expect(page.getByTestId("runner-question")).toBeVisible();
+      await page.getByTestId("answer-option-0-1").click();
+      await page.getByTestId("save-next").click();
+      await expect(page.getByTestId("answer-option-1-2")).toBeVisible({ timeout: 15_000 });
+      await page.getByTestId("answer-option-1-2").click();
       await page.getByTestId("submit-attempt").click();
       await page.getByTestId("confirm-submit").click();
 
       await page.waitForURL(/\/attempts\/[0-9a-f-]+\/results/, { timeout: 30_000 });
       await expect(page.getByRole("heading", { level: 1, name: title })).toBeVisible();
       await expect(page.getByText("100%").first()).toBeVisible();
-      await expect(page.getByText("Correct", { exact: true }).first()).toBeVisible();
-      await expect(page.getByText("Newton").first()).toBeVisible();
-      await expect(page.getByText("Integrity signals")).toBeVisible();
+      await expect(page.getByTestId("comparison-previous")).toContainText("Improved");
+      await expect(page.getByTestId("previous-delta-score")).toContainText("+1 marks");
+      await expect(page.getByTestId("previous-delta-accuracy")).toContainText("+50 pts");
+      await expect(page.getByTestId("comparison-best")).toContainText("New best");
+      await expect(page.getByTestId("topic-deltas")).toContainText("+50 pts");
+      await expect(page.getByTestId("results-trend").locator("circle")).toHaveCount(2);
+      await expect(page.getByTestId("weak-topics")).toContainText("No weak topics");
 
       await page.goto("/dashboard/attempts", { waitUntil: "networkidle" });
-      await expect(page.getByText(title).first()).toBeVisible();
-      await expect(page.getByText("100%").first()).toBeVisible();
+      await expect(page.getByRole("link", { name: title }).first()).toBeVisible();
+      await page.locator('select[name="test"]').selectOption({ label: title });
+      await page.locator('select[name="status"]').selectOption("graded");
+      await page.locator('select[name="sort"]').selectOption("best");
+      await page.getByTestId("apply-attempt-filters").click();
+      await page.waitForURL(/status=graded/, { timeout: 15_000 });
+      await expect(page.locator("article")).toHaveCount(2);
+      await expect(page.locator("article").first()).toContainText("2 / 2");
+      await expect(page.locator("article").nth(1)).toContainText("1 / 2");
+      await expect(page.getByTestId("attempts-trend").locator("circle")).toHaveCount(2);
+
+      await page.locator('select[name="status"]').selectOption("in_progress");
+      await page.getByTestId("apply-attempt-filters").click();
+      await page.waitForURL(/status=in_progress/, { timeout: 15_000 });
+      await expect(page.getByText("No attempts match these filters")).toBeVisible();
     } finally {
       await fetch(`${projectUrl}/auth/v1/admin/users/${userId}`, {
         method: "DELETE",

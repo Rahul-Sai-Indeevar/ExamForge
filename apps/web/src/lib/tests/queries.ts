@@ -255,12 +255,113 @@ export interface AttemptSummary {
   correctCount: number;
   wrongCount: number;
   unansweredCount: number;
+  durationSeconds: number | null;
   integrityFlags: string[];
   startedAt: Date;
   submittedAt: Date | null;
 }
 
-export async function listAttemptsForUser(userId: string): Promise<AttemptSummary[]> {
+export type AttemptHistoryStatus = "graded" | "in_progress" | "expired" | "submitted";
+export type AttemptHistorySort = "recent" | "oldest" | "best" | "worst";
+
+export interface AttemptHistoryFilters {
+  testId?: string;
+  status?: AttemptHistoryStatus;
+  sort?: AttemptHistorySort;
+}
+
+interface AttemptSummaryRow {
+  id: string;
+  testId: string;
+  testTitle: string;
+  status: AttemptRow["status"];
+  score: number;
+  maxScore: number;
+  correctCount: number;
+  wrongCount: number;
+  unansweredCount: number;
+  durationSeconds: number | null;
+  integrityFlags: string[];
+  startedAt: Date;
+  submittedAt: Date | null;
+}
+
+function mapAttemptSummary(row: AttemptSummaryRow): AttemptSummary {
+  return {
+    ...row,
+    percentage: row.maxScore > 0 ? Math.round((row.score / row.maxScore) * 10000) / 100 : 0,
+  };
+}
+
+export async function listAttemptsForUser(
+  userId: string,
+  filters: AttemptHistoryFilters = {},
+): Promise<AttemptSummary[]> {
+  const db = getDb();
+  const conditions = [eq(attempts.userId, userId)];
+  if (filters.testId) conditions.push(eq(attempts.testId, filters.testId));
+  if (filters.status) conditions.push(eq(attempts.status, filters.status));
+
+  const percentage = sql`case when ${attempts.maxScore} > 0 then ${attempts.score} / ${attempts.maxScore} else 0 end`;
+  const orderBy = (() => {
+    switch (filters.sort) {
+      case "oldest":
+        return [asc(attempts.startedAt)];
+      case "best":
+        return [desc(percentage), desc(attempts.startedAt)];
+      case "worst":
+        return [asc(percentage), desc(attempts.startedAt)];
+      default:
+        return [desc(attempts.startedAt)];
+    }
+  })();
+
+  const rows = await db
+    .select({
+      id: attempts.id,
+      testId: attempts.testId,
+      testTitle: tests.title,
+      status: attempts.status,
+      score: attempts.score,
+      maxScore: attempts.maxScore,
+      correctCount: attempts.correctCount,
+      wrongCount: attempts.wrongCount,
+      unansweredCount: attempts.unansweredCount,
+      durationSeconds: attempts.durationSeconds,
+      integrityFlags: attempts.integrityFlags,
+      startedAt: attempts.startedAt,
+      submittedAt: attempts.submittedAt,
+    })
+    .from(attempts)
+    .innerJoin(tests, eq(tests.id, attempts.testId))
+    .where(and(...conditions))
+    .orderBy(...orderBy)
+    .limit(100);
+
+  return rows.map(mapAttemptSummary);
+}
+
+/** Tests that appear in the user's attempt history, for filter options. */
+export async function listAttemptTestsForUser(
+  userId: string,
+): Promise<{ id: string; title: string }[]> {
+  const db = getDb();
+  return db
+    .selectDistinct({ id: attempts.testId, title: tests.title })
+    .from(attempts)
+    .innerJoin(tests, eq(tests.id, attempts.testId))
+    .where(eq(attempts.userId, userId))
+    .orderBy(asc(tests.title), asc(attempts.testId));
+}
+
+/**
+ * All graded attempts for one test, oldest first. Used to pick the previous
+ * and personal-best baselines for a results comparison.
+ */
+export async function listGradedAttemptSummariesForTest(
+  userId: string,
+  testId: string,
+): Promise<AttemptSummary[]> {
   const db = getDb();
   const rows = await db
     .select({
@@ -273,20 +374,23 @@ export async function listAttemptsForUser(userId: string): Promise<AttemptSummar
       correctCount: attempts.correctCount,
       wrongCount: attempts.wrongCount,
       unansweredCount: attempts.unansweredCount,
+      durationSeconds: attempts.durationSeconds,
       integrityFlags: attempts.integrityFlags,
       startedAt: attempts.startedAt,
       submittedAt: attempts.submittedAt,
     })
     .from(attempts)
     .innerJoin(tests, eq(tests.id, attempts.testId))
-    .where(eq(attempts.userId, userId))
-    .orderBy(desc(attempts.startedAt))
-    .limit(100);
+    .where(
+      and(
+        eq(attempts.userId, userId),
+        eq(attempts.testId, testId),
+        inArray(attempts.status, ["graded", "submitted"]),
+      ),
+    )
+    .orderBy(asc(attempts.startedAt));
 
-  return rows.map((row) => ({
-    ...row,
-    percentage: row.maxScore > 0 ? Math.round((row.score / row.maxScore) * 10000) / 100 : 0,
-  }));
+  return rows.map(mapAttemptSummary);
 }
 
 export interface TakePageData {
@@ -456,6 +560,5 @@ export async function getAttemptsForTest(
   testId: string,
   userId: string,
 ): Promise<AttemptSummary[]> {
-  const all = await listAttemptsForUser(userId);
-  return all.filter((attempt) => attempt.testId === testId);
+  return listAttemptsForUser(userId, { testId });
 }

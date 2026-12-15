@@ -4,9 +4,9 @@
 
 Upload a PDF of questions and answers → review the parsed questions → publish a timed exam → attempt it anytime → get an automatic score with a full marks breakdown → retake it and see how much you improved → share it publicly, climb the leaderboard, and discover similar tests.
 
-> Status: **Phase 3 — Exam engine hardening** complete · Next: **Phase 4 history and improvement**
+> Status: **Phase 4 — History & improvement** complete · Next: **Phase 5 public library**
 >
-> Working today: manual test builder, typed-PDF import for MCQ and fill-in-the-blank papers (Gemini + heuristic fallback), Review Studio, immutable publish, timed attempts with autosave/resume and section timers, advisory integrity signals, instant scoring and answer review.
+> Working today: manual test builder, typed-PDF import for MCQ and fill-in-the-blank papers (Gemini + heuristic fallback), Review Studio, immutable publish, timed attempts with autosave/resume, section timers and JEE-style review controls, advisory integrity signals, instant scoring, answer review, filtered attempt history, previous/best comparisons, weak-topic detection and score trend charts.
 
 ---
 
@@ -85,6 +85,7 @@ The three layers of the product have very different risk profiles:
 
 - Scanned PDFs (OCR) and **handwritten** papers (vision model transcription).
 - Second-model verification pass and confidence gating before publishing.
+- Table-aware extraction and embedded image/diagram handling as a dedicated ingestion workstream.
 - Automatic figure/diagram cropping.
 - AI test generation from a topic list.
 - Launch hardening: e2e coverage, rate limits, accessibility, analytics, privacy notice.
@@ -247,10 +248,14 @@ upload
   → publish immutable TestVersion
 ```
 
-Current limits, stated plainly: two-column reading order, diagrams, tables and
-scanned or handwritten papers are not solved yet. The importer rejects PDFs
-without a text layer instead of guessing, and every imported draft carries
-parser warnings and per-question confidence badges for human review.
+Current limits, stated plainly: two-column reading order and scanned or
+handwritten papers are not solved yet. Embedded PDF images (diagrams, figures,
+charts, logos) and tables are **not extracted** by the current text-layer
+pipeline; they are tracked as a separate Phase 7 ingestion workstream rather
+than mixed into text-parser fixes, and the upload screen warns users about this
+limitation. The importer rejects PDFs without a text layer instead of guessing,
+and every imported draft carries parser warnings and per-question confidence
+badges for human review.
 
 ### Structured output
 
@@ -300,7 +305,9 @@ Prompt work without a scoreboard is guesswork, so the eval harness lands with th
 
 - **Question types:** single-choice, multi-select, true/false, numeric and short answer (exact match) work end-to-end. Rubric-graded subjective answers come later.
 - **Server-authoritative timing:** the client countdown is cosmetic. `ends_at` in Postgres decides validity; autosave and submit reject attempts past the deadline, and the browser auto-submits when the timer reaches zero.
-- **Autosave:** each answer change is debounced to a server action and mirrored to `localStorage`, so a reload on the same device resumes the same attempt. Server state is the source of truth.
+- **Autosave:** each answer change is debounced to a server action and mirrored to `localStorage`, so a reload on the same device resumes the same attempt. Saves are chained per question so an older response cannot overwrite a newer one. Server state is the source of truth.
+- **Review controls:** JEE-style "Mark for Review", "Mark for Review & Next", "Save & Next" and "Clear Response" actions, with palette states for answered / not answered / marked / answered & marked. Review marks persist locally per attempt and are summarized in the submit confirmation; they do not change grading.
+- **Submit flow:** confirming submit (or the final auto-submit tick) immediately freezes the timer, disables all answer and navigation controls and shows a lock overlay, flushes any pending debounced answer, then submits. Controls unlock only if submission fails. On the server, grading writes every answer row in one bulk SQL update, so an 80-question attempt does not issue 80 sequential remote writes.
 - **Settings:** duration, negative marking, shuffle questions/options, attempts allowed, when to reveal answers (immediately / after deadline / never), pass mark, timer visibility. Settings are stored on the immutable version, so editing a draft never changes the live test.
 - **Attempts allowed:** enforced on start; a valid in-progress attempt resumes instead of consuming another attempt.
 - **Integrity signals:** tab hiding, window focus loss, paste and copy events are stored in `attempt_events` and summarised for the test owner on results. They are advisory flags, never automatic bans, and a failed signal log never blocks the exam.
@@ -323,7 +330,8 @@ awarded = correct ? marks : attempted ? -negativeMarks : 0
 - **Marks division:** by section, topic, difficulty, question type, plus correct / incorrect / unattempted counts.
 - **Accuracy** = correct ÷ attempted. **Speed** = median and per-question time.
 - **Percentile** against the cohort that attempted the same test version.
-- **Improvement** (Phase 4): current vs previous and vs best — score, percentage, accuracy, time, and per-topic deltas. The results page answers "what improved and what regressed?" in one screen.
+- **Improvement:** pure functions in `packages/core/src/analytics.ts` compare the current attempt with the previous graded attempt and the personal best — score, percentage, accuracy and time deltas, plus per-topic deltas sorted weakest first. Topics below 60% of marks are flagged as weak topics, and the results page answers "what improved and what regressed?" in one screen.
+- **History:** `/dashboard/attempts` filters by test and status, sorts newest/oldest/best/worst, and renders a dependency-free SVG score trend chart. The results page shows the same trend for the test with the current attempt highlighted.
 
 ---
 
@@ -361,10 +369,10 @@ Estimates assume **one developer, ~15–20 h/week**, including tests but excludi
 | 1 | **Auth & shell** | Email/password signup/login, profile trigger, dashboard shell, RLS applied and verified | A user can sign up, log in, see their dashboard; protected routes redirect; no cross-user reads | 3–4 d | Complete |
 | 2 | **Vertical slice** | Manual editor, PDF upload, extraction, heuristics, AI structuring, Review Studio, publish, timed attempt, scoring, results | A real 20-question typed paper goes PDF → score in < 5 min with ≤ 10% manual fixes; reload resumes; private data isolated | ~2 wk | Complete |
 | 3 | **Exam engine hardening** | All question types, sections, negative marking, auto-submit, answer review, breakdown UI | Deadline enforced server-side; every setting behaves as specified | 1.5 wk | Complete |
-| 4 | **History & improvement** | Attempt list, retake comparison, deltas, trend charts, weak topics | "You improved +12 marks; weak in Organic Chemistry" | 1 wk | Next |
+| 4 | **History & improvement** | Attempt list, retake comparison, deltas, trend charts, weak topics | "You improved +12 marks; weak in Organic Chemistry" | 1 wk | Complete |
 | 5 | **Public library** | Visibility, slugs, SEO pages, FTS + trigram search, filters, sort, pagination | Search + filters return correct, fast results | 1.5 wk | Planned |
 | 6 | **Leaderboards & recommendations** | Per-test and global boards, similar tests | Correct under ties and retakes; recommendations on results page | 1 wk | Planned |
-| 7 | **Robust ingestion** | Scans, handwriting via vision model, verification pass, confidence gating, image crops, eval harness | ≥ 90% answer-key accuracy on typed, ≥ 75% on handwritten; edit rate tracked | 2–3 wk | Planned |
+| 7 | **Robust ingestion** | Scans, handwriting via vision model, two-column/table and image/diagram extraction, verification pass, confidence gating, image crops, eval harness | ≥ 90% answer-key accuracy on typed, ≥ 75% on handwritten; edit rate tracked | 2–3 wk | Planned |
 | 8 | **AI test generation** | Topic → generated test with key + explanations, same review flow | "Generate 20 MCQs on photosynthesis, 30 min" works | 1 wk | Planned |
 | 9 | **Launch hardening** | e2e, load test, rate limits, moderation, a11y, PWA, analytics, privacy notice | Beta checklist signed off | 2 wk | Planned |
 
@@ -394,6 +402,15 @@ Phase 3 shipped in this order:
 4. Topic and question-type breakdowns on results.
 5. Loading skeletons for dashboard, take and attempt routes to make navigation feel immediate.
 6. Unit tests for section windows and expanded parser coverage, plus short-answer coverage in `verify:import`.
+
+Phase 4 shipped in this order:
+
+1. Submit lock and performance hardening: freeze the timer, disable controls and overlay immediately on submit, chain autosaves and flush pending answers, and grade answer rows with one bulk `jsonb_to_recordset` update.
+2. JEE-style review controls: Mark for Review, Mark for Review & Next, Save & Next, Clear Response, reviewed palette states and submit-time marked count.
+3. Attempt history filters by test, status and sort, plus a dependency-free SVG score trend chart.
+4. Results comparisons against the previous attempt and personal best for score, percentage, accuracy and time, with per-topic deltas and weak-topic detection.
+5. Pure analytics module and delta tests in `packages/core`, plus results-page trend chart.
+6. Explicit warnings and roadmap tracking for deferred embedded image and table extraction.
 
 ---
 
@@ -503,9 +520,9 @@ Row Level Security policies live in `packages/db/sql/rls.sql` because they are t
 
 ## 16. Quality gates
 
-- **Unit tests (Vitest):** scoring, negative marking, multi-select partial credit, numeric tolerance, breakdown aggregation, parser heuristics including fill-in-the-blank papers, section windows and deadline boundaries, editor validation and answer normalisation.
+- **Unit tests (Vitest):** scoring, negative marking, multi-select partial credit, numeric tolerance, breakdown aggregation, parser heuristics including fill-in-the-blank papers, section windows and deadline boundaries, editor validation, answer normalisation, improvement/regression deltas, per-topic comparisons and weak-topic detection.
 - **Integration:** RLS policies (a user must not read another user's private test or answers), plus `verify:auth` and `verify:import` scripts that create and clean up temporary users, storage objects and rows. `verify:import` imports both an MCQ paper and a fill-in-the-blank paper, and accepts the heuristic fallback when Gemini is temporarily unavailable.
-- **E2E (Playwright):** landing/auth pages and the critical path `create → publish → attempt → score`, including a section timer and an integrity signal; the typed-PDF import path has a dedicated browser script.
+- **E2E (Playwright):** landing/auth pages and the critical path `create → publish → attempt → retake → compare`; it covers the submit lock overlay and frozen timer, JEE review controls, mark persistence, comparison deltas and history filters. The typed-PDF import path has a dedicated browser script.
 - **Parser eval job:** golden corpus metrics (F1, answer-key accuracy, edit rate) tracked per prompt/model change (Phase 7).
 - **CI:** `typecheck → lint → test → build` on every push and PR.
 
@@ -548,6 +565,10 @@ No feature is "done" without at least one automated test on its core rule.
 | 2026-12-15 | **One draft version per test** | Prevents duplicate draft forks; cloning is idempotent and review always has one target |
 | 2026-12-15 | **Pin `gemini-3.5-flash-lite` as the default** | Google retired `gemini-2.5-flash` for new keys; the model stays configurable via `GEMINI_MODEL` and falls back to heuristics |
 | 2026-12-15 | **launch scope stays text-layer PDFs** | Scans, handwriting, two-column ordering and figure crops are Phase 7, after the slice is measurable |
+| 2026-12-15 | **Bulk answer grading with `jsonb_to_recordset`** | One round-trip on submit regardless of question count; avoids 80 sequential remote writes |
+| 2026-12-15 | **Submit locks the client before flushing saves** | Freezes the timer and controls immediately; pending autosave answers are flushed before the submit action, and the UI unlocks only on failure |
+| 2026-12-15 | **PDF images and tables deferred to a separate ingestion workstream** | Text-layer parser fixes should not be conflated with embedded asset and table extraction; the upload UI and docs warn users |
+| 2026-12-15 | **Review marks are client-side only** | "Mark for Review" is a navigation aid persisted per attempt in `localStorage`; it never changes grading state |
 
 ---
 

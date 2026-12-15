@@ -183,8 +183,9 @@ export function ImportForm() {
       ) : null}
 
       <div className="mt-4 flex flex-wrap items-center justify-between gap-2">
-        <p className="text-[11px] text-slate-500">
-          Image-only / scanned PDFs are rejected because there is no text to extract yet.
+        <p className="max-w-md text-[11px] leading-relaxed text-slate-500">
+          Digital text-layer PDFs only. Embedded images (diagrams, figures, logos) and tables are
+          not extracted yet; OCR for scanned or image-only papers is planned for Phase 7.
         </p>
         <button
           type="button"

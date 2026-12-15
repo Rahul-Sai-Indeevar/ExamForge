@@ -6,29 +6,42 @@ import {
   ArrowRight,
   CheckCircle2,
   Clock,
+  Minus,
   MinusCircle,
   RotateCcw,
   ShieldAlert,
+  Target,
+  TrendingDown,
+  TrendingUp,
   Trophy,
   XCircle,
 } from "lucide-react";
 import {
+  buildAttemptMetrics,
+  compareAttemptMetrics,
+  findWeakTopics,
   gradeAttempt,
+  WEAK_TOPIC_THRESHOLD,
   type AnswerValue,
+  type AttemptComparison,
   type BreakdownRow,
   type Question,
   type QuestionResult,
   type SubmittedAnswer,
+  type TopicDelta,
 } from "@examforge/core";
-import { Badge } from "@/components/ui/form";
+import { ScoreTrendChart } from "@/components/attempts/score-trend-chart";
+import { Badge, type BadgeTone } from "@/components/ui/form";
 import { startAttemptAction } from "@/lib/attempts/actions";
 import { requireUser } from "@/lib/auth";
-import { formatDateTime, formatDuration } from "@/lib/format";
+import { formatDateTime, formatDuration, formatShortDate } from "@/lib/format";
 import {
   getAnswersForAttempt,
   getAttemptEvents,
   getAttemptForUser,
   getTestById,
+  listGradedAttemptSummariesForTest,
+  type AttemptSummary,
 } from "@/lib/tests/queries";
 
 export const metadata: Metadata = {
@@ -119,9 +132,9 @@ export default async function ResultsPage({ params }: { params: Promise<{ id: st
   if (attempt.status === "in_progress") redirect(`/attempts/${id}`);
 
   const snapshot = attempt.snapshot;
-  const test = await getTestById(attempt.testId);
 
   if (!snapshot) {
+    const test = await getTestById(attempt.testId);
     return (
       <div className="mx-auto max-w-2xl px-5 py-12">
         <div className="card-surface rounded-xl p-6 text-center">
@@ -151,9 +164,11 @@ export default async function ResultsPage({ params }: { params: Promise<{ id: st
     );
   }
 
-  const [answerRows, attemptEventRows] = await Promise.all([
+  const [test, answerRows, attemptEventRows, gradedSummaries] = await Promise.all([
+    getTestById(attempt.testId),
     getAnswersForAttempt(id),
     getAttemptEvents(id),
+    listGradedAttemptSummariesForTest(user.id, attempt.testId),
   ]);
   const submitted: SubmittedAnswer[] = answerRows.map((row) => ({
     questionId: row.questionId,
@@ -167,6 +182,79 @@ export default async function ResultsPage({ params }: { params: Promise<{ id: st
     partialCreditMultiSelect: snapshot.markingScheme.partialCreditMultiSelect,
     numericTolerance: snapshot.markingScheme.numericTolerance,
   });
+  const currentMetrics = buildAttemptMetrics(graded, attempt.durationSeconds);
+
+  const priorSummaries = gradedSummaries.filter((summary) => summary.id !== attempt.id);
+  const previousSummary =
+    priorSummaries
+      .filter((summary) => summary.startedAt.getTime() < attempt.startedAt.getTime())
+      .sort((a, b) => b.startedAt.getTime() - a.startedAt.getTime())[0] ?? null;
+  const bestSummary = priorSummaries.reduce<AttemptSummary | null>((best, candidate) => {
+    if (!best) return candidate;
+    if (candidate.percentage !== best.percentage) {
+      return candidate.percentage > best.percentage ? candidate : best;
+    }
+    const candidateDuration = candidate.durationSeconds ?? Number.POSITIVE_INFINITY;
+    const bestDuration = best.durationSeconds ?? Number.POSITIVE_INFINITY;
+    if (candidateDuration !== bestDuration) {
+      return candidateDuration < bestDuration ? candidate : best;
+    }
+    const candidateSubmitted = candidate.submittedAt?.getTime() ?? Number.POSITIVE_INFINITY;
+    const bestSubmitted = best.submittedAt?.getTime() ?? Number.POSITIVE_INFINITY;
+    return candidateSubmitted < bestSubmitted ? candidate : best;
+  }, null);
+
+  const baselineIds = Array.from(
+    new Set(
+      [previousSummary?.id, bestSummary?.id].filter((value): value is string => Boolean(value)),
+    ),
+  );
+  const baselineMetricsById = new Map<string, ReturnType<typeof buildAttemptMetrics>>();
+  await Promise.all(
+    baselineIds.map(async (baselineId) => {
+      const [baselineAttempt, baselineAnswers] = await Promise.all([
+        getAttemptForUser(baselineId, user.id),
+        getAnswersForAttempt(baselineId),
+      ]);
+      if (!baselineAttempt?.snapshot) return;
+      const baselineGraded = gradeAttempt({
+        questions: baselineAttempt.snapshot.questions,
+        answers: baselineAnswers.map((row) => ({
+          questionId: row.questionId,
+          response: row.response,
+          timeSpentSeconds: row.timeSpentSeconds,
+        })),
+        partialCreditMultiSelect: baselineAttempt.snapshot.markingScheme.partialCreditMultiSelect,
+        numericTolerance: baselineAttempt.snapshot.markingScheme.numericTolerance,
+      });
+      baselineMetricsById.set(
+        baselineId,
+        buildAttemptMetrics(baselineGraded, baselineAttempt.durationSeconds),
+      );
+    }),
+  );
+
+  const previousMetrics = previousSummary
+    ? (baselineMetricsById.get(previousSummary.id) ?? null)
+    : null;
+  const bestMetrics = bestSummary ? (baselineMetricsById.get(bestSummary.id) ?? null) : null;
+  const previousComparison =
+    previousMetrics !== null ? compareAttemptMetrics(currentMetrics, previousMetrics) : null;
+  const bestComparison =
+    bestMetrics !== null ? compareAttemptMetrics(currentMetrics, bestMetrics) : null;
+  const weakTopics = findWeakTopics(graded.byTopic);
+  const trendPoints = [...gradedSummaries]
+    .sort((a, b) => a.startedAt.getTime() - b.startedAt.getTime())
+    .slice(-20)
+    .map((summary) => ({
+      id: summary.id,
+      label: formatShortDate(summary.startedAt),
+      value: summary.id === attempt.id ? graded.percentage : summary.percentage,
+      detail: formatDateTime(summary.startedAt),
+      highlighted: summary.id === attempt.id,
+    }));
+  const bestTrendPercentage =
+    trendPoints.length > 0 ? Math.max(...trendPoints.map((point) => point.value)) : null;
 
   const revealSetting = snapshot.settings.revealAnswers;
   const deadlinePassed = Date.now() > attempt.endsAt.getTime();
@@ -311,6 +399,72 @@ export default async function ResultsPage({ params }: { params: Promise<{ id: st
             value={`${graded.unansweredCount} question(s)`}
           />
         </section>
+
+        <section className="grid gap-3 lg:grid-cols-2" data-testid="attempt-comparison">
+          <ComparisonCard
+            kind="previous"
+            title="Compared with your last attempt"
+            comparison={previousComparison}
+            baselineDate={previousComparison ? previousSummary?.startedAt : null}
+            baselineHref={
+              previousComparison && previousSummary
+                ? `/attempts/${previousSummary.id}/results`
+                : null
+            }
+            emptyMessage="This is your first graded attempt for this test, or the earlier attempt has no snapshot to compare. Retake it to unlock score, accuracy and topic deltas."
+          />
+          <ComparisonCard
+            kind="best"
+            title="Compared with your personal best"
+            comparison={bestComparison}
+            baselineDate={bestComparison ? bestSummary?.startedAt : null}
+            baselineHref={
+              bestComparison && bestSummary ? `/attempts/${bestSummary.id}/results` : null
+            }
+            emptyMessage="No earlier graded attempt to compare against yet. Your current attempt sets your baseline best."
+          />
+        </section>
+
+        {graded.byTopic.length > 0 ? (
+          <section
+            className={`grid gap-3 ${previousComparison ? "lg:grid-cols-2" : ""}`}
+            data-testid="topic-improvement"
+          >
+            <WeakTopicsCard weakTopics={weakTopics} threshold={WEAK_TOPIC_THRESHOLD} />
+            {previousComparison ? <TopicDeltaCard topics={previousComparison.topics} /> : null}
+          </section>
+        ) : null}
+
+        {trendPoints.length > 0 ? (
+          <section className="card-surface rounded-xl p-4 sm:p-5" data-testid="results-trend">
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div>
+                <h2 className="flex items-center gap-2 text-sm font-semibold text-slate-100">
+                  <TrendingUp className="size-4 text-emerald-300" aria-hidden />
+                  Score trend for this test
+                </h2>
+                <p className="mt-1 text-xs text-slate-500">
+                  All graded attempts, oldest to newest (up to the last 20). This attempt is
+                  highlighted.
+                </p>
+              </div>
+              {bestTrendPercentage !== null ? (
+                <span className="text-xs text-slate-400">
+                  Best{" "}
+                  <strong className="text-slate-100">
+                    {Math.round(bestTrendPercentage * 100) / 100}%
+                  </strong>
+                </span>
+              ) : null}
+            </div>
+            <div className="mt-3">
+              <ScoreTrendChart
+                points={trendPoints}
+                ariaLabel={`Score trend for ${snapshot.title}`}
+              />
+            </div>
+          </section>
+        ) : null}
 
         {graded.bySection.length +
           graded.byTopic.length +
@@ -537,6 +691,296 @@ function Info({ icon, label, value }: { icon: React.ReactNode; label: string; va
         <p className="text-[11px] tracking-wide text-slate-500 uppercase">{label}</p>
         <p className="text-sm font-medium text-slate-100">{value}</p>
       </div>
+    </div>
+  );
+}
+
+type DeltaTone = "good" | "bad" | "neutral";
+
+function percentageOf(row: Pick<BreakdownRow, "marks" | "maxMarks">): number {
+  return row.maxMarks > 0 ? Math.round((row.marks / row.maxMarks) * 10000) / 100 : 0;
+}
+
+function formatSigned(value: number): string {
+  const cleaned = value === 0 ? 0 : value;
+  const absolute = Math.abs(cleaned);
+  const text = Number.isInteger(absolute)
+    ? String(absolute)
+    : absolute.toFixed(2).replace(/\.?0+$/, "");
+  if (cleaned > 0) return `+${text}`;
+  if (cleaned < 0) return `-${text}`;
+  return "0";
+}
+
+function higherBetterTone(delta: number): DeltaTone {
+  return delta > 0 ? "good" : delta < 0 ? "bad" : "neutral";
+}
+
+function lowerBetterTone(delta: number): DeltaTone {
+  return delta < 0 ? "good" : delta > 0 ? "bad" : "neutral";
+}
+
+function comparisonBadge(
+  kind: "previous" | "best",
+  comparison: AttemptComparison,
+): { label: string; tone: BadgeTone; direction: "up" | "down" | "flat" } {
+  const delta = comparison.score.delta;
+  if (kind === "previous") {
+    if (delta > 0) return { label: "Improved", tone: "emerald", direction: "up" };
+    if (delta < 0) return { label: "Regressed", tone: "red", direction: "down" };
+    return { label: "No change", tone: "neutral", direction: "flat" };
+  }
+  if (delta > 0) return { label: "New best", tone: "emerald", direction: "up" };
+  if (delta < 0) return { label: "Below best", tone: "amber", direction: "down" };
+  return { label: "Matched best", tone: "neutral", direction: "flat" };
+}
+
+function DeltaChip({
+  label,
+  value,
+  hint,
+  tone,
+  testId,
+}: {
+  label: string;
+  value: string;
+  hint: string;
+  tone: DeltaTone;
+  testId: string;
+}) {
+  const toneClass =
+    tone === "good"
+      ? "border-emerald-400/25 bg-emerald-400/[0.07] text-emerald-100"
+      : tone === "bad"
+        ? "border-red-400/25 bg-red-400/[0.07] text-red-100"
+        : "border-white/10 bg-white/[0.03] text-slate-200";
+
+  return (
+    <div className={`rounded-lg border px-3 py-2 ${toneClass}`} data-testid={testId}>
+      <p className="text-[10px] font-medium tracking-wide uppercase opacity-70">{label}</p>
+      <p className="mt-0.5 text-base font-semibold tabular-nums">{value}</p>
+      <p className="mt-0.5 truncate text-[10px] opacity-70" title={hint}>
+        {hint}
+      </p>
+    </div>
+  );
+}
+
+function ComparisonCard({
+  kind,
+  title,
+  comparison,
+  baselineDate,
+  baselineHref,
+  emptyMessage,
+}: {
+  kind: "previous" | "best";
+  title: string;
+  comparison: AttemptComparison | null;
+  baselineDate: Date | null | undefined;
+  baselineHref: string | null;
+  emptyMessage: string;
+}) {
+  const badge = comparison ? comparisonBadge(kind, comparison) : null;
+  const timeValue = comparison
+    ? comparison.time.delta === 0
+      ? "Same"
+      : `${formatDuration(Math.abs(comparison.time.delta))} ${comparison.time.delta < 0 ? "faster" : "slower"}`
+    : "";
+
+  return (
+    <div className="card-surface rounded-xl p-4 sm:p-5" data-testid={`comparison-${kind}`}>
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h2 className="text-sm font-semibold text-slate-100">{title}</h2>
+          <p className="mt-1 text-xs text-slate-500">
+            {comparison && baselineDate
+              ? `Baseline attempt: ${formatDateTime(baselineDate)}`
+              : "Build a baseline by attempting this test again"}
+          </p>
+        </div>
+        {badge ? (
+          <Badge tone={badge.tone}>
+            {badge.direction === "up" ? (
+              <TrendingUp className="size-3" />
+            ) : badge.direction === "down" ? (
+              <TrendingDown className="size-3" />
+            ) : (
+              <Minus className="size-3" />
+            )}
+            {badge.label}
+          </Badge>
+        ) : null}
+      </div>
+
+      {comparison ? (
+        <>
+          <div className="mt-3 grid grid-cols-2 gap-2">
+            <DeltaChip
+              label="Score"
+              testId={`${kind}-delta-score`}
+              value={`${formatSigned(comparison.score.delta)} marks`}
+              hint={`${comparison.score.current} now · ${comparison.score.baseline} before`}
+              tone={higherBetterTone(comparison.score.delta)}
+            />
+            <DeltaChip
+              label="Percentage"
+              testId={`${kind}-delta-percentage`}
+              value={`${formatSigned(comparison.percentage.delta)} pts`}
+              hint={`${comparison.percentage.current}% vs ${comparison.percentage.baseline}%`}
+              tone={higherBetterTone(comparison.percentage.delta)}
+            />
+            <DeltaChip
+              label="Accuracy"
+              testId={`${kind}-delta-accuracy`}
+              value={`${formatSigned(comparison.accuracy.delta)} pts`}
+              hint={`${comparison.accuracy.current}% vs ${comparison.accuracy.baseline}%`}
+              tone={higherBetterTone(comparison.accuracy.delta)}
+            />
+            <DeltaChip
+              label="Time"
+              testId={`${kind}-delta-time`}
+              value={timeValue}
+              hint={`${formatDuration(comparison.time.current)} vs ${formatDuration(comparison.time.baseline)}`}
+              tone={lowerBetterTone(comparison.time.delta)}
+            />
+          </div>
+          <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500">
+            <span>
+              Correct {comparison.correct.current} ({formatSigned(comparison.correct.delta)}), wrong{" "}
+              {comparison.wrong.current} ({formatSigned(comparison.wrong.delta)}), skipped{" "}
+              {comparison.skipped.current} ({formatSigned(comparison.skipped.delta)}).
+            </span>
+            {baselineHref ? (
+              <Link
+                href={baselineHref}
+                className="inline-flex items-center gap-1 text-slate-400 transition hover:text-emerald-300"
+              >
+                Open baseline <ArrowRight className="size-3.5" />
+              </Link>
+            ) : null}
+          </div>
+        </>
+      ) : (
+        <p className="mt-3 text-sm leading-relaxed text-slate-400">{emptyMessage}</p>
+      )}
+    </div>
+  );
+}
+
+function WeakTopicsCard({
+  weakTopics,
+  threshold,
+}: {
+  weakTopics: BreakdownRow[];
+  threshold: number;
+}) {
+  const weakest = weakTopics[0];
+
+  return (
+    <div className="card-surface rounded-xl p-4 sm:p-5" data-testid="weak-topics">
+      <h2 className="flex items-center gap-2 text-sm font-semibold text-slate-100">
+        <Target className="size-4 text-amber-300" aria-hidden />
+        Weak topics
+      </h2>
+      <p className="mt-1 text-xs text-slate-500">
+        Topics below {threshold}% of marks in this attempt.
+      </p>
+
+      {weakTopics.length === 0 ? (
+        <p className="mt-3 text-sm leading-relaxed text-slate-400">
+          No weak topics under {threshold}% in this attempt. Every topic is at or above the
+          threshold.
+        </p>
+      ) : (
+        <>
+          <ul className="mt-3 space-y-2">
+            {weakTopics.map((row) => (
+              <li
+                key={row.key}
+                className="flex items-center justify-between gap-3 rounded-lg border border-white/8 bg-black/20 px-3 py-2"
+              >
+                <div className="min-w-0">
+                  <p className="truncate text-xs font-medium text-slate-200">{row.label}</p>
+                  <p className="text-[11px] text-slate-500">
+                    {row.correct} correct · {row.incorrect} wrong · {row.unanswered} skipped
+                  </p>
+                </div>
+                <span className="shrink-0 text-sm font-semibold text-amber-200">
+                  {percentageOf(row)}%
+                </span>
+              </li>
+            ))}
+          </ul>
+          {weakest ? (
+            <p className="mt-3 text-xs leading-relaxed text-slate-400">
+              Focus next: <span className="font-medium text-amber-200">{weakest.label}</span> -{" "}
+              {percentageOf(weakest)}% of marks; {weakest.correct}/{weakest.questionCount} correct.
+            </p>
+          ) : null}
+        </>
+      )}
+    </div>
+  );
+}
+
+function TopicDeltaCard({ topics }: { topics: TopicDelta[] }) {
+  return (
+    <div className="card-surface rounded-xl p-4 sm:p-5" data-testid="topic-deltas">
+      <h2 className="flex items-center gap-2 text-sm font-semibold text-slate-100">
+        <TrendingUp className="size-4 text-sky-300" aria-hidden />
+        Per-topic deltas
+      </h2>
+      <p className="mt-1 text-xs text-slate-500">
+        Current marks percentage vs your last graded attempt, weakest first.
+      </p>
+      <ul className="mt-3 divide-y divide-white/6">
+        {topics.map((topic) => {
+          const deltaTone =
+            topic.delta === null
+              ? "text-sky-300"
+              : topic.delta > 0
+                ? "text-emerald-300"
+                : topic.delta < 0
+                  ? "text-red-300"
+                  : "text-slate-400";
+          const deltaLabel = topic.delta === null ? "New" : `${formatSigned(topic.delta)} pts`;
+          return (
+            <li
+              key={topic.key}
+              className="flex flex-wrap items-center justify-between gap-2 py-2.5"
+              data-testid={`topic-delta-${topic.key}`}
+            >
+              <div className="min-w-0 flex-1">
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <span className="truncate text-xs font-medium text-slate-200">{topic.label}</span>
+                  {topic.isWeak ? <Badge tone="amber">Weak</Badge> : null}
+                </div>
+                <p className="mt-0.5 text-[11px] text-slate-500">
+                  {topic.currentCorrect} correct · {topic.currentIncorrect} wrong ·{" "}
+                  {topic.currentUnanswered} skipped
+                </p>
+              </div>
+              <div className="flex items-center gap-3 text-right text-xs">
+                <div>
+                  <p className="text-[10px] tracking-wide text-slate-500 uppercase">Now</p>
+                  <p className="font-medium text-slate-200">{topic.currentPercentage}%</p>
+                </div>
+                <div>
+                  <p className="text-[10px] tracking-wide text-slate-500 uppercase">Previous</p>
+                  <p className="font-medium text-slate-300">
+                    {topic.baselinePercentage === null ? "—" : `${topic.baselinePercentage}%`}
+                  </p>
+                </div>
+                <div className="min-w-14">
+                  <p className="text-[10px] tracking-wide text-slate-500 uppercase">Delta</p>
+                  <p className={`font-semibold ${deltaTone}`}>{deltaLabel}</p>
+                </div>
+              </div>
+            </li>
+          );
+        })}
+      </ul>
     </div>
   );
 }

@@ -4,11 +4,12 @@ import { useCallback, useEffect, useRef, useState, useTransition } from "react";
 import type { AnswerValue, QuestionOption, QuestionType } from "@examforge/core";
 import {
   AlertTriangle,
+  Bookmark,
   Check,
   ChevronLeft,
-  ChevronRight,
   Clock,
   Loader2,
+  Save,
   Send,
   X,
 } from "lucide-react";
@@ -110,14 +111,86 @@ export function ExamRunner({
   const [error, setError] = useState<string | null>(null);
   const [confirming, setConfirming] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const [marked, setMarked] = useState<Record<string, boolean>>({});
   const [integritySignalCount, setIntegritySignalCount] = useState(0);
   const [, startTransition] = useTransition();
   const submittedRef = useRef(false);
   const mountedRef = useRef(true);
   const timersRef = useRef(new Map<string, number>());
+  const pendingRef = useRef(new Map<string, { response: AnswerValue | null; version: number }>());
+  const saveChainsRef = useRef(new Map<string, Promise<void>>());
+  const versionRef = useRef(0);
+  const submitRef = useRef<(automatic?: boolean) => void>(() => {});
   const loggedEventsRef = useRef(new Map<string, number>());
   const deadlineRef = useRef(Date.now() + initialRemainingSeconds * 1000);
   const storageKey = `examforge:attempt:${attemptId}`;
+  const markedStorageKey = `examforge:attempt:${attemptId}:marked`;
+
+  const persistLatest = useCallback(
+    async (questionId: string) => {
+      for (;;) {
+        const pending = pendingRef.current.get(questionId);
+        if (!pending) return;
+
+        try {
+          const result = await saveAnswerAction({
+            attemptId,
+            questionId,
+            response: pending.response,
+          });
+
+          if (pendingRef.current.get(questionId)?.version === pending.version) {
+            pendingRef.current.delete(questionId);
+          }
+          if (!mountedRef.current) return;
+
+          if (result.expired) {
+            setSaveState("error");
+            setError("Time is up. Submitting your saved answers…");
+            submitRef.current(true);
+            return;
+          }
+
+          if (!result.ok) {
+            if (pendingRef.current.get(questionId)?.version === pending.version) {
+              pendingRef.current.delete(questionId);
+            }
+            setSaveState("error");
+            setError(
+              result.sectionClosed
+                ? "That section closed before the answer was saved."
+                : (result.error ?? "Could not save that answer."),
+            );
+            return;
+          }
+
+          setSaveState(pendingRef.current.size > 0 ? "saving" : "saved");
+        } catch {
+          if (mountedRef.current) {
+            setSaveState("error");
+            setError("Could not save that answer. Check your connection.");
+          }
+          return;
+        }
+      }
+    },
+    [attemptId],
+  );
+
+  const queuePersist = useCallback(
+    (questionId: string) => {
+      const previous = saveChainsRef.current.get(questionId) ?? Promise.resolve();
+      const next = previous.catch(() => undefined).then(() => persistLatest(questionId));
+      saveChainsRef.current.set(questionId, next);
+      void next.finally(() => {
+        if (saveChainsRef.current.get(questionId) === next) {
+          saveChainsRef.current.delete(questionId);
+        }
+      });
+      return next;
+    },
+    [persistLatest],
+  );
 
   const doSubmit = useCallback(
     (automatic = false) => {
@@ -126,10 +199,20 @@ export function ExamRunner({
       setSubmitting(true);
       setConfirming(false);
       setError(automatic ? "Time is up. Submitting your saved answers…" : null);
-      window.localStorage.removeItem(`examforge:attempt:${attemptId}`);
+
+      for (const handle of timersRef.current.values()) window.clearTimeout(handle);
+      timersRef.current.clear();
+      window.localStorage.removeItem(storageKey);
+      window.localStorage.removeItem(markedStorageKey);
 
       startTransition(async () => {
         try {
+          // Persist any debounced edits before grading, but never let a slow
+          // save keep the attempt unlocked or the timer running.
+          const pendingIds = Array.from(pendingRef.current.keys());
+          if (pendingIds.length > 0) {
+            await Promise.all(pendingIds.map((questionId) => queuePersist(questionId)));
+          }
           await submitAttemptAction(attemptId);
         } catch (cause) {
           rethrowIfRedirect(cause);
@@ -139,13 +222,15 @@ export function ExamRunner({
         }
       });
     },
-    [attemptId, startTransition],
+    [attemptId, markedStorageKey, queuePersist, startTransition, storageKey],
   );
+  submitRef.current = doSubmit;
 
   useEffect(() => {
     const timers = timersRef.current;
     mountedRef.current = true;
     const timer = window.setInterval(() => {
+      if (submittedRef.current) return;
       const next = Math.max(0, Math.ceil((deadlineRef.current - Date.now()) / 1000));
       setRemaining(next);
     }, 1000);
@@ -230,6 +315,23 @@ export function ExamRunner({
     }
   }, [attemptId, initialAnswers, storageKey]);
 
+  useEffect(() => {
+    try {
+      const raw = window.localStorage.getItem(markedStorageKey);
+      if (!raw) return;
+      const parsed = JSON.parse(raw) as unknown;
+      if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return;
+
+      const restored: Record<string, boolean> = {};
+      for (const [questionId, value] of Object.entries(parsed)) {
+        if (value === true) restored[questionId] = true;
+      }
+      setMarked(restored);
+    } catch {
+      // Ignore a corrupted local backup.
+    }
+  }, [markedStorageKey]);
+
   const elapsed = initialElapsedSeconds + Math.max(0, initialRemainingSeconds - remaining);
   const sectionTiming = Boolean(sectionWindows && sectionWindows.length > 0);
   const firstWindow = sectionWindows?.[0];
@@ -261,6 +363,10 @@ export function ExamRunner({
   const visibleIndex = sectionQuestions.findIndex((item) => item.id === question?.id);
   const questionNumber = sectionTiming ? visibleIndex + 1 : current + 1;
   const questionTotal = sectionTiming ? sectionQuestions.length : questions.length;
+  const markedCount = questions.filter((item) => marked[item.id]).length;
+  const currentMarked = question ? Boolean(marked[question.id]) : false;
+  const atLastQuestion = visibleIndex < 0 || visibleIndex >= sectionQuestions.length - 1;
+  const locked = submitting;
 
   useEffect(() => {
     if (!sectionTiming || !activeSectionId) return;
@@ -269,47 +375,24 @@ export function ExamRunner({
     if (firstIndex >= 0) setCurrent(firstIndex);
   }, [activeSectionId, current, questions, sectionTiming]);
 
-  function scheduleSave(questionId: string, response: AnswerValue | null) {
+  function scheduleSave(questionId: string) {
     const existing = timersRef.current.get(questionId);
     if (existing) window.clearTimeout(existing);
     setSaveState("saving");
 
-    const handle = window.setTimeout(async () => {
+    const handle = window.setTimeout(() => {
       timersRef.current.delete(questionId);
-      try {
-        const result = await saveAnswerAction({ attemptId, questionId, response });
-        if (!mountedRef.current) return;
-
-        if (result.expired) {
-          setSaveState("error");
-          setError("Time is up. Submitting your saved answers…");
-          doSubmit(true);
-          return;
-        }
-
-        if (!result.ok) {
-          setSaveState("error");
-          setError(
-            result.sectionClosed
-              ? "That section closed before the answer was saved."
-              : (result.error ?? "Could not save that answer."),
-          );
-          return;
-        }
-
-        setSaveState("saved");
-      } catch {
-        if (mountedRef.current) {
-          setSaveState("error");
-          setError("Could not save that answer. Check your connection.");
-        }
-      }
+      void queuePersist(questionId);
     }, 550);
 
     timersRef.current.set(questionId, handle);
   }
 
   function setAnswer(questionId: string, response: AnswerValue | null) {
+    if (submittedRef.current) return;
+
+    const version = ++versionRef.current;
+    pendingRef.current.set(questionId, { response, version });
     setAnswers((previous) => {
       const next = { ...previous, [questionId]: response };
       try {
@@ -324,10 +407,11 @@ export function ExamRunner({
     });
 
     setError(null);
-    scheduleSave(questionId, response);
+    scheduleSave(questionId);
   }
 
   function toggleMulti(questionId: string, label: string) {
+    if (submittedRef.current) return;
     const existing = answers[questionId];
     const currentLabels = Array.isArray(existing) ? existing : [];
     const next = currentLabels.includes(label)
@@ -336,13 +420,49 @@ export function ExamRunner({
     setAnswer(questionId, next);
   }
 
+  function setMarkedFor(questionId: string, value: boolean) {
+    if (submittedRef.current) return;
+    setMarked((previous) => {
+      const next = { ...previous };
+      if (value) next[questionId] = true;
+      else delete next[questionId];
+      try {
+        window.localStorage.setItem(markedStorageKey, JSON.stringify(next));
+      } catch {
+        // Review marks are a client convenience; ignore storage failures.
+      }
+      return next;
+    });
+  }
+
   function go(direction: -1 | 1) {
+    if (submittedRef.current) return;
     const list = sectionTiming ? sectionQuestions : questions;
     const index = list.findIndex((item) => item.id === question?.id);
     const target = list[Math.min(list.length - 1, Math.max(0, index + direction))];
     if (!target) return;
     const targetIndex = questions.findIndex((item) => item.id === target.id);
     if (targetIndex >= 0) setCurrent(targetIndex);
+  }
+
+  function markForReviewAndNext() {
+    if (!question || submittedRef.current) return;
+    setMarkedFor(question.id, true);
+    go(1);
+  }
+
+  async function saveAndNext() {
+    if (!question || submittedRef.current) return;
+    const handle = timersRef.current.get(question.id);
+    if (handle) {
+      window.clearTimeout(handle);
+      timersRef.current.delete(question.id);
+    }
+    if (pendingRef.current.has(question.id)) {
+      setSaveState("saving");
+      await queuePersist(question.id);
+    }
+    if (!submittedRef.current) go(1);
   }
 
   return (
@@ -369,6 +489,12 @@ export function ExamRunner({
               <span>
                 {answeredCount}/{questions.length} answered
               </span>
+              {markedCount > 0 ? (
+                <>
+                  <span aria-hidden>·</span>
+                  <span className="text-violet-300">{markedCount} marked</span>
+                </>
+              ) : null}
               <span aria-hidden>·</span>
               <span
                 className={cn(
@@ -413,7 +539,7 @@ export function ExamRunner({
             <button
               type="button"
               onClick={() => setConfirming(true)}
-              disabled={submitting}
+              disabled={locked}
               data-testid="submit-attempt"
               className="inline-flex h-9 items-center gap-2 rounded-lg bg-emerald-400 px-4 text-sm font-semibold text-emerald-950 transition hover:bg-emerald-300 disabled:opacity-60"
             >
@@ -441,12 +567,17 @@ export function ExamRunner({
           {question ? (
             <section className="card-surface rounded-xl p-5 sm:p-6" data-testid="runner-question">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex items-center gap-2 text-xs text-slate-500">
+                <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500">
                   <span className="rounded-md bg-white/5 px-2 py-0.5 font-semibold text-slate-300">
                     Question {questionNumber} of {questionTotal}
                   </span>
                   {section && sections.length > 1 ? <span>{section.title}</span> : null}
                   {question.topic ? <span>· {question.topic}</span> : null}
+                  {currentMarked ? (
+                    <span className="inline-flex items-center gap-1 rounded-md border border-violet-400/30 bg-violet-400/10 px-2 py-0.5 text-violet-200">
+                      <Bookmark className="size-3 fill-current" /> Marked for review
+                    </span>
+                  ) : null}
                 </div>
                 <span className="rounded-md border border-white/10 px-2 py-0.5 text-xs text-slate-400">
                   +{question.marks} {question.marks === 1 ? "mark" : "marks"}
@@ -473,10 +604,11 @@ export function ExamRunner({
                           key={`${option.label}-${index}`}
                           type="button"
                           onClick={() => setAnswer(question.id, option.label)}
+                          disabled={locked}
                           data-testid={`answer-option-${current}-${index}`}
                           aria-pressed={selected}
                           className={cn(
-                            "flex w-full items-start gap-3 rounded-lg border px-3 py-2.5 text-left text-sm transition",
+                            "flex w-full items-start gap-3 rounded-lg border px-3 py-2.5 text-left text-sm transition disabled:cursor-not-allowed disabled:opacity-60",
                             selected
                               ? "border-emerald-400/50 bg-emerald-400/10 text-emerald-50"
                               : "border-white/10 bg-black/20 text-slate-300 hover:border-white/25 hover:bg-white/5",
@@ -510,10 +642,11 @@ export function ExamRunner({
                           key={`${option.label}-${index}`}
                           type="button"
                           onClick={() => toggleMulti(question.id, option.label)}
+                          disabled={locked}
                           data-testid={`answer-option-${current}-${index}`}
                           aria-pressed={selected}
                           className={cn(
-                            "flex w-full items-start gap-3 rounded-lg border px-3 py-2.5 text-left text-sm transition",
+                            "flex w-full items-start gap-3 rounded-lg border px-3 py-2.5 text-left text-sm transition disabled:cursor-not-allowed disabled:opacity-60",
                             selected
                               ? "border-emerald-400/50 bg-emerald-400/10 text-emerald-50"
                               : "border-white/10 bg-black/20 text-slate-300 hover:border-white/25 hover:bg-white/5",
@@ -547,6 +680,7 @@ export function ExamRunner({
                       data-testid={`numeric-answer-${current}`}
                       type="number"
                       step="any"
+                      disabled={locked}
                       value={typeof currentAnswer === "number" ? currentAnswer : ""}
                       onChange={(event) =>
                         setAnswer(
@@ -568,6 +702,7 @@ export function ExamRunner({
                     <Input
                       id={`answer-${question.id}`}
                       data-testid={`short-answer-${current}`}
+                      disabled={locked}
                       value={typeof currentAnswer === "string" ? currentAnswer : ""}
                       onChange={(event) => setAnswer(question.id, event.target.value)}
                       className="mt-1"
@@ -577,30 +712,61 @@ export function ExamRunner({
                 ) : null}
               </div>
 
-              <div className="mt-5 flex flex-wrap items-center justify-between gap-2 border-t border-white/6 pt-3">
-                <button
-                  type="button"
-                  onClick={() => setAnswer(question.id, null)}
-                  className="text-xs text-slate-500 transition hover:text-slate-300"
-                >
-                  Clear response
-                </button>
-                <div className="flex items-center gap-2">
+              <div className="mt-5 flex flex-wrap items-center justify-between gap-3 border-t border-white/6 pt-3">
+                <div className="flex flex-wrap items-center gap-3">
+                  <button
+                    type="button"
+                    onClick={() => setAnswer(question.id, null)}
+                    disabled={locked || !isAnswered(currentAnswer)}
+                    data-testid="clear-response"
+                    className="inline-flex items-center gap-1 text-xs text-slate-500 transition hover:text-slate-300 disabled:opacity-40"
+                  >
+                    <X className="size-3" /> Clear response
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setMarkedFor(question.id, !currentMarked)}
+                    disabled={locked}
+                    aria-pressed={currentMarked}
+                    data-testid="toggle-mark"
+                    className={cn(
+                      "inline-flex items-center gap-1 text-xs transition disabled:opacity-40",
+                      currentMarked
+                        ? "text-violet-300 hover:text-violet-200"
+                        : "text-slate-500 hover:text-slate-300",
+                    )}
+                  >
+                    <Bookmark className={cn("size-3", currentMarked && "fill-current")} />
+                    {currentMarked ? "Marked for review" : "Mark for review"}
+                  </button>
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
                   <button
                     type="button"
                     onClick={() => go(-1)}
-                    disabled={visibleIndex <= 0}
+                    disabled={locked || visibleIndex <= 0}
+                    data-testid="previous-question"
                     className="inline-flex h-9 items-center gap-1 rounded-lg border border-white/15 px-3 text-sm text-slate-200 transition hover:border-white/30 hover:bg-white/5 disabled:opacity-40"
                   >
                     <ChevronLeft className="size-4" /> Previous
                   </button>
                   <button
                     type="button"
-                    onClick={() => go(1)}
-                    disabled={visibleIndex < 0 || visibleIndex >= sectionQuestions.length - 1}
-                    className="inline-flex h-9 items-center gap-1 rounded-lg border border-white/15 px-3 text-sm text-slate-200 transition hover:border-white/30 hover:bg-white/5 disabled:opacity-40"
+                    onClick={markForReviewAndNext}
+                    disabled={locked || atLastQuestion}
+                    data-testid="mark-review-next"
+                    className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-violet-400/30 bg-violet-400/10 px-3 text-sm text-violet-200 transition hover:bg-violet-400/20 disabled:opacity-40"
                   >
-                    Next <ChevronRight className="size-4" />
+                    <Bookmark className="size-4" /> Mark for Review &amp; Next
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => void saveAndNext()}
+                    disabled={locked || atLastQuestion}
+                    data-testid="save-next"
+                    className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-emerald-400/30 bg-emerald-400/10 px-3 text-sm font-medium text-emerald-200 transition hover:bg-emerald-400/20 disabled:opacity-40"
+                  >
+                    <Save className="size-4" /> Save &amp; Next
                   </button>
                 </div>
               </div>
@@ -612,36 +778,49 @@ export function ExamRunner({
 
         {allowReview ? (
           <aside className="card-surface h-fit rounded-xl p-4 lg:sticky lg:top-24">
-            <div className="flex items-center justify-between">
+            <div className="flex items-start justify-between gap-2">
               <h2 className="text-xs font-semibold tracking-wide text-slate-400 uppercase">
                 {sectionTiming ? "Section palette" : "Question palette"}
               </h2>
-              <span className="text-[11px] text-slate-500">
-                {sectionTiming ? sectionAnsweredCount : answeredCount} answered
-              </span>
+              <div className="text-right text-[11px] text-slate-500">
+                <p>{sectionTiming ? sectionAnsweredCount : answeredCount} answered</p>
+                {markedCount > 0 ? <p className="text-violet-300">{markedCount} marked</p> : null}
+              </div>
             </div>
             <div className="mt-3 grid grid-cols-6 gap-1.5 lg:grid-cols-5">
               {sectionQuestions.map((item) => {
                 const answered = isAnswered(answers[item.id]);
+                const isMarked = Boolean(marked[item.id]);
                 const index = questions.findIndex((questionItem) => questionItem.id === item.id);
                 if (index < 0) return null;
+                const isCurrent = index === current;
                 return (
                   <button
                     key={item.id}
                     type="button"
                     onClick={() => setCurrent(index)}
+                    disabled={locked}
                     data-testid={`palette-${index}`}
+                    data-answered={answered ? "true" : "false"}
+                    data-marked={isMarked ? "true" : "false"}
                     className={cn(
-                      "grid size-8 place-items-center rounded-md border text-xs font-medium transition",
-                      index === current
-                        ? "border-emerald-400 bg-emerald-400/20 text-emerald-100"
+                      "relative grid size-8 place-items-center rounded-md border text-xs font-medium transition disabled:cursor-not-allowed disabled:opacity-60",
+                      isMarked
+                        ? "border-violet-400/70 bg-violet-500/20 text-violet-50"
                         : answered
-                          ? "border-emerald-400/30 bg-emerald-400/10 text-emerald-200"
+                          ? "border-emerald-400/40 bg-emerald-400/10 text-emerald-200"
                           : "border-white/10 bg-black/20 text-slate-400 hover:border-white/25",
+                      isCurrent && "ring-2 ring-sky-300 ring-offset-1 ring-offset-[#0a1017]",
                     )}
-                    aria-label={`Go to question ${index + 1}${answered ? ", answered" : ""}`}
+                    aria-label={`Go to question ${index + 1}${answered ? ", answered" : ", not answered"}${isMarked ? ", marked for review" : ""}${isCurrent ? ", current" : ""}`}
                   >
                     {index + 1}
+                    {isMarked && answered ? (
+                      <span
+                        className="absolute -top-1 -right-1 size-2 rounded-full bg-emerald-400 ring-1 ring-[#0a1017]"
+                        aria-hidden
+                      />
+                    ) : null}
                   </button>
                 );
               })}
@@ -653,6 +832,15 @@ export function ExamRunner({
               <p className="flex items-center gap-2">
                 <span className="size-2 rounded-sm border border-white/20" /> Not answered
               </p>
+              <p className="flex items-center gap-2">
+                <span className="size-2 rounded-sm bg-violet-500/70" /> Marked for review
+              </p>
+              <p className="flex items-center gap-2">
+                <span className="relative size-2 rounded-sm bg-violet-500/70">
+                  <span className="absolute -top-0.5 -right-0.5 size-1.5 rounded-full bg-emerald-400" />
+                </span>{" "}
+                Answered &amp; marked
+              </p>
               <p className="pt-1 text-[11px] leading-relaxed text-slate-600">
                 Tab switches and copy/paste are logged for the test owner.
               </p>
@@ -661,7 +849,8 @@ export function ExamRunner({
             <button
               type="button"
               onClick={() => setConfirming(true)}
-              className="mt-4 w-full rounded-lg border border-emerald-400/30 bg-emerald-400/10 px-3 py-2 text-xs font-semibold text-emerald-200 transition hover:bg-emerald-400/20"
+              disabled={locked}
+              className="mt-4 w-full rounded-lg border border-emerald-400/30 bg-emerald-400/10 px-3 py-2 text-xs font-semibold text-emerald-200 transition hover:bg-emerald-400/20 disabled:opacity-50"
             >
               Review and submit
             </button>
@@ -669,7 +858,7 @@ export function ExamRunner({
         ) : null}
       </main>
 
-      {confirming ? (
+      {confirming && !locked ? (
         <div className="fixed inset-0 z-50 grid place-items-center bg-black/75 p-4">
           <div className="w-full max-w-sm rounded-xl border border-white/10 bg-[#0a1017] p-5 shadow-2xl">
             <div className="flex items-start justify-between">
@@ -684,29 +873,33 @@ export function ExamRunner({
               </button>
             </div>
             <p className="mt-2 text-sm text-slate-400">
-              {answeredCount} answered · {unanswered} unanswered.
+              {answeredCount} answered · {unanswered} unanswered
+              {markedCount > 0 ? ` · ${markedCount} marked for review` : ""}.
             </p>
-            {unanswered > 0 ? (
+            {unanswered > 0 || markedCount > 0 ? (
               <p className="mt-2 text-xs text-amber-300">
-                Unanswered questions score zero. You cannot change answers after submitting.
+                {unanswered > 0 ? "Unanswered questions score zero. " : ""}
+                {markedCount > 0 ? "Marked questions are submitted like any other answer. " : ""}
+                The timer stops immediately and you cannot change answers after submitting.
               </p>
             ) : (
               <p className="mt-2 text-xs text-slate-500">
-                You cannot change answers after submitting.
+                The timer stops immediately and you cannot change answers after submitting.
               </p>
             )}
             <div className="mt-5 flex justify-end gap-2">
               <button
                 type="button"
                 onClick={() => setConfirming(false)}
-                className="rounded-lg border border-white/15 px-3 py-2 text-sm text-slate-300 transition hover:bg-white/5"
+                disabled={locked}
+                className="rounded-lg border border-white/15 px-3 py-2 text-sm text-slate-300 transition hover:bg-white/5 disabled:opacity-50"
               >
                 Keep working
               </button>
               <button
                 type="button"
                 onClick={() => doSubmit(false)}
-                disabled={submitting}
+                disabled={locked}
                 data-testid="confirm-submit"
                 className="inline-flex items-center gap-2 rounded-lg bg-emerald-400 px-4 py-2 text-sm font-semibold text-emerald-950 transition hover:bg-emerald-300 disabled:opacity-60"
               >
@@ -718,6 +911,23 @@ export function ExamRunner({
                 Submit now
               </button>
             </div>
+          </div>
+        </div>
+      ) : null}
+
+      {locked ? (
+        <div
+          className="fixed inset-0 z-[70] grid place-items-center bg-black/75 p-4 backdrop-blur-sm"
+          role="status"
+          aria-live="assertive"
+          data-testid="submit-lock-overlay"
+        >
+          <div className="flex w-full max-w-sm flex-col items-center gap-3 rounded-xl border border-emerald-400/25 bg-[#0a1017] p-6 text-center shadow-2xl">
+            <Loader2 className="size-6 animate-spin text-emerald-300" aria-hidden />
+            <p className="text-base font-semibold text-slate-100">Submitting your attempt…</p>
+            <p className="text-sm text-slate-400">
+              The timer is stopped and your answers are locked. Calculating your score.
+            </p>
           </div>
         </div>
       ) : null}

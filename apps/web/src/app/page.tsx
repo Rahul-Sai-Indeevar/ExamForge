@@ -69,8 +69,8 @@ const phases = [
   { n: "1", name: "Auth & shell", status: "done" },
   { n: "2", name: "Vertical slice", status: "done" },
   { n: "3", name: "Exam engine", status: "done" },
-  { n: "4", name: "History", status: "next" },
-  { n: "5", name: "Public library", status: "queued" },
+  { n: "4", name: "History", status: "done" },
+  { n: "5", name: "Public library", status: "next" },
   { n: "6", name: "Leaderboards", status: "queued" },
   { n: "7", name: "Handwriting", status: "queued" },
   { n: "8", name: "AI generation", status: "queued" },
@@ -136,7 +136,7 @@ export default function HomePage() {
           <div>
             <span className="inline-flex items-center gap-2 rounded-full border border-emerald-400/25 bg-emerald-400/10 px-3 py-1 text-xs font-medium text-emerald-300">
               <CheckCircle2 className="size-3.5" aria-hidden />
-              Phase 3 complete · exam engine hardened
+              Phase 4 complete · history and improvement live
             </span>
 
             <h1 className="mt-6 text-4xl font-semibold tracking-tight text-balance sm:text-5xl lg:text-[56px] lg:leading-[1.05]">
@@ -171,7 +171,7 @@ export default function HomePage() {
 
             <dl className="mt-12 grid grid-cols-2 gap-x-8 gap-y-6 sm:grid-cols-4">
               {[
-                ["Phase", "2 / 10"],
+                ["Phase", "4 / 10"],
                 ["Infra cost", "$0"],
                 ["First slice", "~3 wk"],
                 ["Core tests", "unit + e2e"],
@@ -327,8 +327,9 @@ export default function HomePage() {
                     Handwritten papers & AI generation
                   </h3>
                   <p className="mt-1 max-w-2xl text-sm text-slate-400">
-                    Phase 7 adds OCR and vision transcription with a second-model verification pass;
-                    Phase 8 generates tests from a topic list. Both stay on free AI tiers.
+                    Phase 7 adds OCR, vision transcription, and a separate image/table extraction
+                    workstream with a second-model verification pass; Phase 8 generates tests from a
+                    topic list. Both stay on free AI tiers.
                   </p>
                 </div>
               </div>

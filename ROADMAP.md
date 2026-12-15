@@ -93,14 +93,21 @@ Legend: `[x]` done · `[~]` in progress · `[ ]` not started
 
 ## Phase 4 — History & improvement (M2)
 
-- [ ] Attempt history list with filters
-- [ ] Compare current vs previous vs best attempt
-- [ ] Improvement/regression deltas (score, accuracy, time)
-- [ ] Per-topic deltas and weak-topic detection
-- [ ] Trend charts
-- [ ] Tests for delta calculations
+- [x] Attempt history list with filters (test, status, sort)
+- [x] Compare current vs previous vs best attempt
+- [x] Improvement/regression deltas (score, accuracy, time)
+- [x] Per-topic deltas and weak-topic detection
+- [x] Trend charts (dependency-free SVG)
+- [x] Tests for delta calculations
+- [x] Submit lock hardening: freeze timer, disable controls, flush pending autosave
+- [x] Fast submit: bulk answer-grade update in one SQL statement
+- [x] JEE-style review controls (Mark for Review, Mark for Review & Next, Save & Next, Clear Response, palette statuses)
 
 **Exit:** "You improved +12 marks vs your last attempt; weakest topic: Organic Chemistry."
+
+**Phase 4 demo note:** attempt history filters by test, status and sort with a score trend chart; results compare the current attempt with the previous and personal-best attempts across score, percentage, accuracy and time; per-topic deltas and weak topics are shown, and retakes update the trend. Submitting now locks the timer and controls immediately, flushes pending autosave answers, and grades all answer rows in one bulk query.
+
+**Deferred ingestion note:** embedded PDF images (diagrams, figures, charts, logos) and tables are intentionally not parsed in the text-layer pipeline. They are tracked as a separate Phase 7 ingestion workstream below so parser fixes for typed text do not get mixed with asset and table extraction. The upload screen and README state this limitation explicitly.
 
 ---
 
@@ -137,11 +144,13 @@ Legend: `[x]` done · `[~]` in progress · `[ ]` not started
 
 - [ ] Scanned PDF detection → OCRmyPDF + Tesseract
 - [ ] Handwriting transcription via vision model
-- [ ] Two-column and table-aware layout handling
+- [ ] Two-column reading order
+- [ ] Table detection and structured extraction workstream
+- [ ] Embedded image/diagram detection, extraction and references
 - [ ] Answer-key detection improvements + missing-key flow
 - [ ] Second-model verification pass
 - [ ] Confidence scoring + gating before publish
-- [ ] Automatic diagram cropping
+- [ ] Automatic diagram cropping and asset storage
 - [ ] Golden corpus (30–50 PDFs) + eval metrics report
 - [ ] DB queue + free cron worker for long runs
 

@@ -11,7 +11,7 @@ import {
   type Section,
   type SubmittedAnswer,
 } from "@examforge/core";
-import { and, count, desc, eq, inArray, isNull } from "drizzle-orm";
+import { and, count, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { answers, attemptEvents, attempts, getDb, tests } from "@examforge/db";
@@ -316,7 +316,11 @@ export async function logAttemptEventAction(input: unknown): Promise<void> {
 
 export async function submitAttemptAction(attemptId: string): Promise<void> {
   const user = await requireUser();
-  const attempt = await getAttemptForUser(attemptId, user.id);
+  // Answer rows do not depend on the attempt lookup, so fetch both in parallel.
+  const [attempt, answerRows] = await Promise.all([
+    getAttemptForUser(attemptId, user.id),
+    getAnswersForAttempt(attemptId),
+  ]);
 
   if (!attempt) redirect("/dashboard/attempts");
   if (attempt.status !== "in_progress") redirect(`/attempts/${attemptId}/results`);
@@ -331,7 +335,6 @@ export async function submitAttemptAction(attemptId: string): Promise<void> {
     redirect(`/attempts/${attemptId}/results`);
   }
 
-  const answerRows = await getAnswersForAttempt(attemptId);
   const submitted: SubmittedAnswer[] = answerRows.map((row) => ({
     questionId: row.questionId,
     response: row.response,
@@ -357,19 +360,31 @@ export async function submitAttemptAction(attemptId: string): Promise<void> {
 
   const db = getDb();
   const resultByQuestion = new Map(graded.results.map((result) => [result.questionId, result]));
+  const gradedAnswerRows = answerRows.flatMap((row) => {
+    const result = resultByQuestion.get(row.questionId);
+    if (!result) return [];
+    return [
+      {
+        id: row.id,
+        is_correct: result.status === "correct",
+        awarded_marks: result.awardedMarks,
+      },
+    ];
+  });
 
   await db.transaction(async (tx) => {
-    for (const row of answerRows) {
-      const result = resultByQuestion.get(row.questionId);
-      if (!result) continue;
-      await tx
-        .update(answers)
-        .set({
-          isCorrect: result.status === "correct",
-          awardedMarks: result.awardedMarks,
-          updatedAt: submittedAt,
-        })
-        .where(eq(answers.id, row.id));
+    // One bulk update replaces one round-trip per answer. On an 80-question
+    // attempt this turns dozens of sequential remote writes into a single query.
+    if (gradedAnswerRows.length > 0) {
+      await tx.execute(sql`
+        update ${answers}
+        set is_correct = v.is_correct,
+            awarded_marks = v.awarded_marks,
+            updated_at = ${submittedAt.toISOString()}::timestamptz
+        from jsonb_to_recordset(${JSON.stringify(gradedAnswerRows)}::jsonb)
+          as v(id uuid, is_correct boolean, awarded_marks double precision)
+        where ${answers.id} = v.id
+      `);
     }
 
     await tx
