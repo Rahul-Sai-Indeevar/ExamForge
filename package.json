@@ -1,0 +1,34 @@
+{
+  "name": "examforge",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Turn question-paper PDFs into timed, auto-scored mock tests with retakes, public tests and leaderboards.",
+  "packageManager": "npm@11.21.0",
+  "engines": {
+    "node": ">=22"
+  },
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "scripts": {
+    "dev": "turbo run dev --filter=@examforge/web",
+    "build": "turbo run build",
+    "start": "npm run start --workspace @examforge/web",
+    "lint": "turbo run lint",
+    "typecheck": "turbo run typecheck",
+    "test": "turbo run test",
+    "test:e2e": "playwright test",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "db:generate": "npm run db:generate --workspace @examforge/db",
+    "db:migrate": "npm run db:migrate --workspace @examforge/db"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.66.0",
+    "prettier": "^3.10.3",
+    "prettier-plugin-tailwindcss": "^0.6.14",
+    "turbo": "^2.11.14",
+    "typescript": "^5.9.3"
+  }
+}

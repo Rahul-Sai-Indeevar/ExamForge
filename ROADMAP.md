@@ -1,0 +1,161 @@
+# ExamForge Roadmap
+
+Living checklist. One phase at a time; each phase ends with a commit, a push, and a short demo note.
+
+Legend: `[x]` done · `[~]` in progress · `[ ]` not started
+
+---
+
+## Phase 0 — Foundations ✅
+
+- [x] npm workspaces + Turborepo skeleton (`apps/web`, `packages/core`, `packages/db`, `packages/ui`)
+- [x] Next.js 15 App Router, strict TypeScript, Tailwind CSS v4
+- [x] Design system seed in `packages/ui` (Button, cn)
+- [x] Scoring engine in `packages/core` with Vitest tests
+- [x] Drizzle schema v0: profiles, tests, test_versions, sections, questions, attempts, answers, attempt_events, tags, test_tags, parse_jobs, leaderboard_entries, reports, rate_limits
+- [x] Supabase client helpers (browser + server), lazy so builds work without credentials
+- [x] `.env.example`, `.gitignore`, EditorConfig, Prettier
+- [x] GitHub Actions CI: typecheck → lint → test → build
+- [x] Landing page shell + `/api/health`
+- [x] Playwright scaffold and landing smoke test
+- [x] README + ROADMAP
+- [x] Initial migration generated from the schema
+- [x] Repository initialised and pushed
+
+**Exit criteria:** CI green, app deploys, migrations generated, landing page live.
+
+---
+
+## Phase 1 — Auth & shell
+
+- [ ] Supabase project + `DATABASE_URL` in CI/dev
+- [ ] Apply migrations and RLS policies (`packages/db/sql/rls.sql`)
+- [ ] Email/password signup + login
+- [ ] Google OAuth
+- [ ] Profile creation trigger (`auth.users` → `profiles`)
+- [ ] Protected `/dashboard` shell with sidebar
+- [ ] Sign-out, session refresh middleware
+- [ ] Tests: session helper, protected route redirect
+
+**Exit:** a new user signs up, lands on an empty dashboard, and cannot read another user's data.
+
+---
+
+## Phase 2 — Vertical slice (M1)
+
+- [ ] Manual test builder (create test, add/edit/delete questions, answer key, settings)
+- [ ] Publish flow → immutable `test_version`
+- [ ] PDF upload to Supabase Storage (15 MB, MIME sniff, hash dedupe)
+- [ ] Server-side PDF.js text extraction + text-layer detection
+- [ ] Heuristic segmentation: numbered questions, option labels, answer-key section, two-column ordering
+- [ ] Gemini Flash structuring with Zod validation and retry
+- [ ] Parse job progress + error surfaces
+- [ ] Review Studio: PDF pages ↔ question cards, confidence badges, add/remove/merge/split, answer key fixes
+- [ ] Timed attempt runner: countdown, question palette, autosave, localStorage backup, resume, auto-submit
+- [ ] Scoring + results page with marks breakdown
+- [ ] Unit tests: scoring edge cases, segmentation fixtures
+- [ ] E2E: upload → review → publish → attempt → score
+
+**Exit:** a real 20-question typed paper goes PDF → score in under 5 minutes with ≤ 10% manual fixes; reload mid-exam resumes exactly; private data isolated.
+
+---
+
+## Phase 3 — Exam engine hardening
+
+- [ ] All MVP question types end-to-end (single, multi, true/false, numeric)
+- [ ] Section-wise timing and marks
+- [ ] Negative marking per question/section setting
+- [ ] Shuffle questions/options with stable server-side order
+- [ ] Attempts-allowed policy and resume rules
+- [ ] Answer review UI with explanations
+- [ ] Result breakdown by section/topic/difficulty/type
+- [ ] Integrity event capture (blur, paste) + owner view
+- [ ] Server deadline enforcement tests
+
+**Exit:** every exam setting behaves as documented; deadlines cannot be bypassed client-side.
+
+---
+
+## Phase 4 — History & improvement (M2)
+
+- [ ] Attempt history list with filters
+- [ ] Compare current vs previous vs best attempt
+- [ ] Improvement/regression deltas (score, accuracy, time)
+- [ ] Per-topic deltas and weak-topic detection
+- [ ] Trend charts
+- [ ] Tests for delta calculations
+
+**Exit:** "You improved +12 marks vs your last attempt; weakest topic: Organic Chemistry."
+
+---
+
+## Phase 5 — Public library
+
+- [ ] Visibility: private / unlisted / public
+- [ ] Slug generation, share links, OpenGraph images
+- [ ] Public test detail page (stats, author, tags, leaderboard teaser)
+- [ ] Full-text search (`tsvector`) + trigram typo tolerance
+- [ ] Filters: exam type, subject, difficulty, duration, language, tags, question count
+- [ ] Sort + pagination + URL-synced state
+- [ ] SEO metadata, sitemap, robots rules
+- [ ] Report button
+
+**Exit:** "class 12 physics" + filters returns correct, fast, shareable results.
+
+---
+
+## Phase 6 — Leaderboards & recommendations
+
+- [ ] Per-test leaderboard: best attempt per user, duration tiebreak
+- [ ] Version-scoped boards
+- [ ] Global top scorers (XP from percentiles, min 3 tests)
+- [ ] Denormalised leaderboard updates on grading
+- [ ] Similar-test recommendations (tag overlap + popularity decay)
+- [ ] Recommendation row on results and test pages
+- [ ] Tests: ties, retakes, deleted tests
+
+**Exit:** leaderboards are correct under ties and retakes; recommendations are relevant and fast.
+
+---
+
+## Phase 7 — Robust ingestion
+
+- [ ] Scanned PDF detection → OCRmyPDF + Tesseract
+- [ ] Handwriting transcription via vision model
+- [ ] Two-column and table-aware layout handling
+- [ ] Answer-key detection improvements + missing-key flow
+- [ ] Second-model verification pass
+- [ ] Confidence scoring + gating before publish
+- [ ] Automatic diagram cropping
+- [ ] Golden corpus (30–50 PDFs) + eval metrics report
+- [ ] DB queue + free cron worker for long runs
+
+**Exit:** ≥ 90% answer-key accuracy on typed, ≥ 75% on handwritten; edit rate tracked per release.
+
+---
+
+## Phase 8 — AI test generation
+
+- [ ] Topic → test generation (questions, options, key, explanations)
+- [ ] Difficulty and duration targeting
+- [ ] Same Review Studio approval flow
+- [ ] Clear "AI-generated" labelling
+- [ ] Per-user generation quotas
+
+**Exit:** "Generate 20 MCQs on photosynthesis, 30 minutes" produces a publishable test.
+
+---
+
+## Phase 9 — Launch hardening
+
+- [ ] Full Playwright critical path in CI
+- [ ] Load test results and leaderboards
+- [ ] Rate limits on uploads, attempts, generation
+- [ ] Moderation/report workflow + takedown
+- [ ] Accessibility pass (keyboard, contrast, screen reader)
+- [ ] PWA install + offline attempt backup
+- [ ] Analytics funnel + error tracking
+- [ ] Privacy notice + terms + content-rights disclaimer
+- [ ] Backup/restore runbook
+
+**Exit:** public beta checklist signed off.

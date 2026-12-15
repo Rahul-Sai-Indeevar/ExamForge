@@ -1,0 +1,38 @@
+# dependencies
+node_modules/
+.pnp
+.pnp.*
+.yarn/*
+
+# tooling
+.turbo/
+
+# testing
+coverage/
+playwright-report/
+blob-report/
+test-results/
+.playwright/
+
+# env
+.env
+.env.*
+!.env.example
+
+# builds
+.next/
+out/
+dist/
+build/
+*.tsbuildinfo
+
+# tooling
+.turbo/
+.vercel/
+.DS_Store
+Thumbs.db
+*.log
+npm-debug.log*
+.vscode/*
+!.vscode/extensions.json
+.idea/

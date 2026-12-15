@@ -1,0 +1,518 @@
+# ExamForge
+
+**Turn any question-paper PDF into a timed, auto-scored mock test.**
+
+Upload a PDF of questions and answers → review the parsed questions → publish a timed exam → attempt it anytime → get an automatic score with a full marks breakdown → retake it and see how much you improved → share it publicly, climb the leaderboard, and discover similar tests.
+
+> Status: **Phase 0 — Foundations** ✅ · Next milestone: **M1 vertical slice** (PDF → review → timed exam → score)
+
+---
+
+## Table of contents
+
+1. [Why this exists](#1-why-this-exists)
+2. [Product scope](#2-product-scope)
+3. [How it works](#3-how-it-works)
+4. [Architecture](#4-architecture)
+5. [Free-tier strategy](#5-free-tier-strategy)
+6. [Data model](#6-data-model)
+7. [Ingestion pipeline](#7-ingestion-pipeline)
+8. [Exam engine rules](#8-exam-engine-rules)
+9. [Scoring and analytics](#9-scoring-and-analytics)
+10. [Community: search, leaderboards, recommendations](#10-community-search-leaderboards-recommendations)
+11. [Roadmap](#11-roadmap)
+12. [Repository layout](#12-repository-layout)
+13. [Local development](#13-local-development)
+14. [Environment variables](#14-environment-variables)
+15. [Database workflow](#15-database-workflow)
+16. [Quality gates](#16-quality-gates)
+17. [Security, integrity and privacy](#17-security-integrity-and-privacy)
+18. [Decisions log](#18-decisions-log)
+19. [Assumptions](#19-assumptions)
+20. [Non-goals for v1](#20-non-goals-for-v1)
+
+---
+
+## 1. Why this exists
+
+Students already have question papers. What they don't have is a fast way to turn those papers into realistic, timed practice with feedback. Today the workflow is manual: print it, set a timer on your phone, mark answers yourself, and guess whether you improved.
+
+ExamForge compresses that into minutes:
+
+- **Ingest** a paper (PDF) into structured questions, options, answer keys and explanations.
+- **Attempt** it under a real countdown with autosave and resume.
+- **Understand** the result: marks by section, topic and difficulty, accuracy, speed, negative marks.
+- **Improve** by comparing every retake against your previous attempts.
+- **Share** a test publicly so anyone can attempt it, and compete on leaderboards.
+- **Discover** other tests by exam type, subject, difficulty, duration and tags.
+
+The three layers of the product have very different risk profiles:
+
+| Layer          | What it is                                                        | Difficulty              |
+| -------------- | ----------------------------------------------------------------- | ----------------------- |
+| **Ingestion**  | PDF (typed, later handwritten) → questions + options + answer key | 🔴 Hard — the moat      |
+| **Exam engine**| Server-authoritative timer, autosave, scoring, breakdown          | 🟠 Medium, correctness-critical |
+| **Community**  | Public tests, search, filters, leaderboards, recommendations       | 🟢 Mostly CRUD and ranking |
+
+**The bet:** everything else is standard SaaS, so the plan protects the risky part. The MVP ships a manual question editor and a typed-PDF import path first, then hardens ingestion against a measurable eval corpus (Phase 7). A perfect parser is never assumed; a human review step is always present.
+
+---
+
+## 2. Product scope
+
+### MVP (Phases 0–4)
+
+- Email/password and Google sign-in.
+- Create a test manually **or** import a digital (text-layer) PDF.
+- Review and fix parsed questions before publishing.
+- Timed attempts: countdown, autosave, resume after reload, server-enforced deadline.
+- Auto-scoring with negative marking, marks split by section / topic / difficulty / question type.
+- Attempt history, retake comparison, improvement and regression deltas, weak-topic detection.
+- Private-by-default tests.
+
+### Public beta (Phases 5–6)
+
+- Public/unlisted/private visibility, shareable slugs, SEO-friendly test pages.
+- Search (Postgres full-text + trigram) and filters: exam type, subject, difficulty, duration, language, tags.
+- Per-test leaderboard (best attempt per user, time as tiebreak).
+- Global top-scorer board (XP from percentiles, with a minimum number of tests).
+- "Similar tests" recommendations on the results page.
+- Report/takedown flow and a content-rights attestation.
+
+### v1.0 (Phases 7–9)
+
+- Scanned PDFs (OCR) and **handwritten** papers (vision model transcription).
+- Second-model verification pass and confidence gating before publishing.
+- Automatic figure/diagram cropping.
+- AI test generation from a topic list.
+- Launch hardening: e2e coverage, rate limits, accessibility, analytics, privacy notice.
+
+### Explicitly out of scope for v1
+
+- Live proctoring, webcam monitoring, identity verification.
+- Native mobile apps (the web app is a PWA first).
+- Payments/subscriptions (until there is traction).
+- Non-English UI (the ingestion pipeline itself tolerates other languages).
+
+---
+
+## 3. How it works
+
+```
+┌─────────────┐   ┌──────────────┐   ┌───────────────┐   ┌──────────────┐   ┌──────────────┐
+│ Upload PDF  │ → │ Parse + AI   │ → │ Review Studio │ → │ Timed attempt│ → │ Score +      │
+│             │   │ structuring  │   │ (human fixes) │   │ (autosaved)  │   │ breakdown    │
+└─────────────┘   └──────────────┘   └───────────────┘   └──────────────┘   └──────────────┘
+                                                                                    │
+                                              ┌─────────────────────────────────────┘
+                                              ▼
+                              ┌───────────────────────────────┐
+                              │ Retake → compare with previous │
+                              │ Publish → leaderboard + search │
+                              │ Discover → similar tests       │
+                              └───────────────────────────────┘
+```
+
+**A user's first five minutes:** sign up → upload a paper → see questions extracted with confidence badges → fix two answers → publish → start the timer.
+
+---
+
+## 4. Architecture
+
+```
+Browser ── Next.js 15 App Router on Vercel (Hobby)
+   │
+   ├─ Supabase Auth (email + Google)
+   ├─ Supabase Postgres + RLS ── tests, versions, questions, attempts, answers,
+   │                              parse_jobs, leaderboard_entries
+   ├─ Supabase Storage ────────── original PDFs + page thumbnails (signed URLs)
+   │
+   └─ POST /api/parse (streamed progress)
+         PDF.js text extraction
+         → heuristics (question / option / answer-key detection)
+         → Gemini Flash structured JSON (zod-validated)
+         → parse_jobs progress rows
+         → Review Studio → publish immutable TestVersion
+
+Phase 7+ only: Cloudflare Worker cron (free) → /api/jobs/tick → OCR / vision retries
+```
+
+### Stack
+
+| Concern            | Choice                                                        | Why |
+| ------------------ | ------------------------------------------------------------- | --- |
+| Web framework      | Next.js 15 (App Router, TypeScript, strict)                   | One codebase for UI, API routes and SEO pages |
+| Styling            | Tailwind CSS v4 + shadcn-style components                     | Fast, consistent, no runtime CSS |
+| Database           | Postgres (Supabase free tier) + Drizzle ORM                   | SQL control for leaderboards and full-text search |
+| Auth               | Supabase Auth (email/password + Google)                       | Zero-ops, integrates with RLS |
+| File storage       | Supabase Storage with signed URLs                             | Private by default, cheap |
+| PDF text           | `pdfjs-dist` (server-side extraction)                         | Layout text + coordinates, no native deps |
+| AI structuring     | Google Gemini Flash **free tier**                             | Free, strong structured JSON and vision (for Phase 7) |
+| Validation         | Zod                                                           | The AI output is untrusted input |
+| Background work    | None in MVP — inline parsing with streamed progress            | Fewer moving parts; add a queue only when runs get long |
+| Cache / rate limit | Postgres tables (Upstash Redis later)                         | Stay inside free tiers |
+| Monorepo           | npm workspaces + Turborepo                                    | Shared types, scoring and DB schema across app packages |
+| Tests              | Vitest (unit) + Playwright (e2e)                              | |
+| Deploy             | Vercel Hobby + Supabase Free                                  | $0 until traction |
+
+### Repository shape (v0)
+
+```
+apps/web        Next.js app (UI, server actions, API routes)
+packages/core   Shared types, zod schemas, scoring engine, grading rules
+packages/db     Drizzle schema, migrations, DB client
+packages/ui     Shared presentational components
+e2e             Playwright specs
+packages/db/sql Hand-written SQL that Drizzle can't express (RLS policies)
+```
+
+Packages are consumed as TypeScript source (`transpilePackages` in Next), so there is no build step for `core`/`db`/`ui` yet. That keeps the feedback loop fast; a `tsup` build can be added when packages are published or consumed outside Next.
+
+---
+
+## 5. Free-tier strategy
+
+The project runs at **$0/month** until it proves useful. Every paid dependency has a documented trigger.
+
+| Limit | Reality | Mitigation in this repo |
+| ----- | ------- | ----------------------- |
+| Supabase free: 500 MB DB, 1 GB storage, project pauses after ~7 days idle | Storage is the first wall | Store extracted JSON, not page images; keep the original PDF only until 7 days after publish; 15 MB upload cap; hash-based dedupe |
+| Vercel Hobby: non-commercial, limited cron | Cron is not reliable for jobs | Parsing runs inline in a streamed route; no Vercel Cron dependency |
+| Gemini free tier: RPM/RPD limits, inputs may be used to improve Google products | Rate limits and privacy | One structured call per paper (chunk only if huge), per-user daily upload cap, backoff + retry, explicit disclosure in the upload UI, paid key is a config swap |
+| No Redis | Rate limiting needs state | Postgres `rate_limits` table; Upstash free tier if needed |
+| Supabase default SMTP: ~2 emails/hour | Signup verification stalls | Email + password with confirmation off during beta; Resend (free 100/day) before public launch |
+| No managed job runner (Trigger.dev is paid beyond free) | Long OCR runs can time out | Defer to Phase 7; use a DB queue + free Cloudflare Worker cron then |
+
+**Upgrade triggers**
+
+- DB > 400 MB or storage > 800 MB → Supabase Pro.
+- Real traffic or commercial launch → Vercel Pro (or Cloudflare Pages).
+- Parsing needs durable retries and progress fan-out → Trigger.dev.
+- AI free-tier limits throttle real users → paid Gemini key (still cents per paper).
+
+---
+
+## 6. Data model
+
+All identifiers are UUIDs. Two rules make history trustworthy:
+
+1. **Publishing snapshots a `test_version`.** Editing a published test creates a new version; old attempts keep the old one.
+2. **An `attempt` stores its own snapshot** of questions + marking scheme + question order. Results are reproducible even if the source test is edited or deleted.
+
+| Table | Purpose | Key columns |
+| ----- | ------- | ----------- |
+| `profiles` | Public user data (1:1 with `auth.users`) | `username`, `display_name`, `xp`, `avatar_url` |
+| `tests` | Mutable draft + discovery metadata | `owner_id`, `slug`, `visibility`, `status`, `exam_type`, `subject`, `difficulty`, `language`, `tags`, `settings` |
+| `test_versions` | Immutable published snapshot | `test_id`, `version`, `marking_scheme` |
+| `sections` | Optional timed/marks sections | `version_id`, `title`, `order_index`, `duration_minutes` |
+| `questions` | Questions attached to a version | `type`, `prompt`, `options` (jsonb), `correct_answer` (jsonb), `explanation`, `topic`, `difficulty`, `marks`, `negative_marks`, `source_page`, `confidence` |
+| `attempts` | One user's run at one version | `status`, `started_at`, `ends_at`, `score`, `max_score`, `snapshot`, `integrity_flags` |
+| `answers` | Per-question response | `attempt_id`, `question_id`, `response`, `is_correct`, `awarded_marks`, `time_spent_seconds` |
+| `attempt_events` | Integrity + lifecycle log | `type`, `payload`, `created_at` |
+| `tags` / `test_tags` | Normalised topics for filters and recommendations | `slug`, `kind` |
+| `parse_jobs` | Upload → parse pipeline state | `status`, `stage`, `progress`, `extracted`, `error` |
+| `leaderboard_entries` | Denormalised best attempt per user/test | `best_score`, `best_percentage`, `duration_seconds` |
+| `reports` | Content reports / takedowns | `reason`, `status` |
+| `rate_limits` | Free-tier-friendly throttling | `key`, `window_start`, `count` |
+
+**Why `options` is jsonb on `questions`:** options are always read together with their question, never queried independently, and attempts snapshot the whole question anyway. A separate table would add joins and migration churn for no analytical benefit. Tags stay relational because search and recommendations filter on them.
+
+---
+
+## 7. Ingestion pipeline
+
+The parser is a pipeline of *small, inspectable stages*, not one magic prompt.
+
+```
+upload
+  → validate (MIME sniff, 15 MB cap, SHA-256 hash dedupe)
+  → text-layer detection per page
+      ├─ good text  → PDF.js text + coordinates
+      └─ poor/scan  → Phase 7: OCRmyPDF + Tesseract, or vision transcription
+  → segment into question blocks
+      (numbered patterns `1.` `Q1` `(a)`, bbox gaps, two-column ordering)
+  → find the answer-key region ("Answers", "Answer Key", `1. c  2. b`)
+  → LLM structuring per chunk → zod-validated JSON
+  → verification pass (Phase 7): a second prompt/model checks that each question
+      is self-contained, has exactly one defensible answer, and that the key matches
+  → confidence score = model confidence + validator agreement + heuristics
+  → Review Studio (PDF page ↔ question cards)
+  → publish TestVersion
+```
+
+### Structured output
+
+```ts
+type ParsedQuestion = {
+  number: string;
+  prompt: string;
+  options: { label: string; text: string }[];
+  correctLabels: string[];        // empty when the key is missing
+  explanation?: string;
+  topic?: string;
+  difficulty?: "easy" | "medium" | "hard";
+  marks: number;
+  negativeMarks?: number;
+  confidence: number;             // 0..1
+  sourcePage: number;
+  bbox?: [number, number, number, number];
+  imageRegion?: [number, number, number, number];
+};
+```
+
+### Review Studio (the real safety net)
+
+- PDF page thumbnails on the left, editable question cards on the right.
+- Confidence badges: high (auto-approve), medium (eyeball), low (must fix).
+- Fix the answer key, add a missing answer key, delete a hallucinated question, split a merged one, merge a split one.
+- Flag "contains a diagram" → crop/upload the figure (auto-crop in Phase 7).
+- Publish is gated on **zero unresolved errors**.
+
+### Measuring the parser (built before hardening it)
+
+A golden corpus of 30–50 PDFs: typed, scanned, handwritten, two-column, with tables and diagrams. Metrics tracked on every prompt change:
+
+- Question extraction **F1**
+- **Answer-key accuracy**
+- Human **edit rate** per question
+- Time from upload to published
+
+Prompt work without a scoreboard is guesswork, so the eval harness lands with the hardening phase, not after it.
+
+---
+
+## 8. Exam engine rules
+
+- **Question types:** single-choice, multi-select, true/false, numeric (MVP). Short answer + rubric-graded subjective answers later.
+- **Server-authoritative timing:** the client countdown is cosmetic. `ends_at` in Postgres decides validity. Submissions are accepted up to **30 seconds** past the deadline; the attempt is then auto-submitted.
+- **Autosave:** every answer change is persisted (debounced) and mirrored to `localStorage`, so a reload or another device resumes the same attempt.
+- **Settings:** duration, total marks, negative marking, optional section timers, shuffle questions/options, attempts allowed, when to reveal answers (immediately / after deadline / never), pass mark.
+- **Integrity signals** (tab blur, paste, devtools, rapid answer switching) are logged as **flags shown to the test owner** — never automatic bans. Honest practice matters more than policing.
+- **Immutable attempts:** once submitted, the snapshot and marking scheme cannot change. Regrading is an explicit, auditable operation.
+- **Answer secrecy:** correct answers never reach the browser during an active attempt. Only the question set is sent.
+
+---
+
+## 9. Scoring and analytics
+
+Scoring is a **pure function** in `packages/core`, unit-tested, and used by both the server (authoritative) and the client (instant preview).
+
+```
+awarded = correct ? marks : attempted ? -negativeMarks : 0
+```
+
+- **Multi-select:** all-or-nothing by default; optional partial credit = `marks × (correctPicks − wrongPicks) / correctCount`, floored at 0.
+- **Numeric:** tolerance-based comparison; formatting (`1,000` vs `1000`) is normalised.
+- **Marks division:** by section, topic, difficulty, question type, plus correct / incorrect / unattempted counts.
+- **Accuracy** = correct ÷ attempted. **Speed** = median and per-question time.
+- **Percentile** against the cohort that attempted the same test version.
+- **Improvement** (Phase 4): current vs previous and vs best — score, percentage, accuracy, time, and per-topic deltas. The results page answers "what improved and what regressed?" in one screen.
+
+---
+
+## 10. Community: search, leaderboards, recommendations
+
+### Search and filters
+
+- Postgres `tsvector` (title, description, tags) + `pg_trgm` for typo tolerance.
+- Filters: exam type (school / entrance / university), subject, difficulty, duration bucket, language, tags, question count, has-answer-key.
+- Sort: relevance, newest, most attempted, top rated.
+- All filter state lives in the URL for shareable searches.
+- Public test pages are statically renderable and indexable; private tests are never indexed.
+
+### Leaderboards
+
+- **Per test:** best attempt per user, tiebreak by shorter duration, then earlier submission. Scoped to the test version so a re-published test starts a clean board (the old version keeps its own history).
+- **Global:** XP derived from percentile points across tests, with a minimum of 3 tests to qualify (prevents one lucky attempt from topping the board).
+- Denormalised into `leaderboard_entries` on grading and cached in memory/Postgres; a Redis cache is optional later.
+
+### Recommendations
+
+- **v1 (Phase 6):** content-based scoring — tag/topic overlap with attempted tests, same exam type/course, popularity with time decay.
+- **v2:** embeddings (`pgvector`) of title + topics + sample questions for semantic similarity; collaborative signals once there is traffic.
+- Recommendations appear under the results page and on the test detail page ("Because you attempted …").
+
+---
+
+## 11. Roadmap
+
+Estimates assume **one developer, ~15–20 h/week**, including tests but excluding marketing.
+
+| # | Phase | Scope | Exit criteria | Est. | Status |
+| - | ----- | ----- | ------------- | ---- | ------ |
+| 0 | **Foundations** | Monorepo, strict TS, CI, schema v0, Supabase wiring, design system, deploy skeleton, docs | CI green, app deployed, migrations generated, landing page live | 3–4 d | ✅ |
+| 1 | **Auth & shell** | Signup/login (email + Google), profile, dashboard, RLS baseline | A user can sign up and land on an empty dashboard; no cross-user reads | 3–4 d | ⬜ |
+| 2 | **Vertical slice** ⭐ | Manual editor, PDF upload, extraction, heuristics, AI structuring, Review Studio, publish, timed attempt, scoring, results | A real 20-question typed paper goes PDF → score in < 5 min with ≤ 10% manual fixes; reload resumes; private data isolated | ~2 wk | ⬜ |
+| 3 | **Exam engine hardening** | All question types, sections, negative marking, auto-submit, answer review, breakdown UI | Deadline enforced server-side; every setting behaves as specified | 1.5 wk | ⬜ |
+| 4 | **History & improvement** | Attempt list, retake comparison, deltas, trend charts, weak topics | "You improved +12 marks; weak in Organic Chemistry" | 1 wk | ⬜ |
+| 5 | **Public library** | Visibility, slugs, SEO pages, FTS + trigram search, filters, sort, pagination | Search + filters return correct, fast results | 1.5 wk | ⬜ |
+| 6 | **Leaderboards & recommendations** | Per-test and global boards, similar tests | Correct under ties and retakes; recommendations on results page | 1 wk | ⬜ |
+| 7 | **Robust ingestion** | Scans, handwriting via vision model, verification pass, confidence gating, image crops, eval harness | ≥ 90% answer-key accuracy on typed, ≥ 75% on handwritten; edit rate tracked | 2–3 wk | ⬜ |
+| 8 | **AI test generation** | Topic → generated test with key + explanations, same review flow | "Generate 20 MCQs on photosynthesis, 30 min" works | 1 wk | ⬜ |
+| 9 | **Launch hardening** | e2e, load test, rate limits, moderation, a11y, PWA, analytics, privacy notice | Beta checklist signed off | 2 wk | ⬜ |
+
+### Milestones
+
+- **M1 — end of Phase 2 (~3 weeks):** demoable "PDF → timed exam → score". The go/no-go moment.
+- **M2 — end of Phase 4 (~5–6 weeks):** private product: create, take, retake, track improvement.
+- **M3 — end of Phase 6 (~9–10 weeks):** public beta: library, search, leaderboards, recommendations.
+- **M4 — end of Phase 9 (~14–16 weeks):** v1.0: handwriting, AI generation, hardened.
+
+Phase 2 is built step by step, with a demo after each step:
+
+1. Manual question editor (also serves as the Review Studio base).
+2. Upload + text extraction with scan rejection.
+3. Heuristic segmentation (numbering, options, columns, answer key).
+4. Gemini structuring with zod validation.
+5. Review Studio: fix, add/remove/merge/split, confidence.
+6. Publish immutable version + exam settings.
+7. Exam runner: timer, palette, autosave, resume, auto-submit.
+8. Scoring + results breakdown.
+
+---
+
+## 12. Repository layout
+
+```
+.
+├── apps/
+│   └── web/                  Next.js 15 app
+│       ├── src/app/          routes (landing, dashboard, exam, results)
+│       ├── src/components/   app-level components
+│       └── src/lib/          supabase clients, helpers
+├── packages/
+│   ├── core/                 types + scoring engine (pure, tested)
+│   ├── db/                   Drizzle schema, migrations, client
+│   └── ui/                   shared design-system components
+├── e2e/                      Playwright specs
+├── .github/workflows/ci.yml  typecheck + lint + test + build
+├── ROADMAP.md                living task checklist
+├── goal.txt                  original product brief
+└── README.md
+```
+
+---
+
+## 13. Local development
+
+**Prerequisites:** Node.js 22+, npm 11+, Git. (Python 3.12+ only needed for the Phase 7 OCR worker.)
+
+```bash
+git clone https://github.com/Rahul-Sai-Indeevar/ExamForge.git
+cd ExamForge
+npm install
+cp .env.example apps/web/.env.local   # fill Supabase keys when available
+npm run dev                           # http://localhost:3000
+```
+
+| Script | What it does |
+| ------ | ------------ |
+| `npm run dev` | Next.js dev server |
+| `npm run build` | Production build |
+| `npm start` | Run the production build |
+| `npm run typecheck` | TypeScript across every workspace |
+| `npm run lint` | ESLint (web app) |
+| `npm test` | Vitest unit tests (scoring engine, parser helpers) |
+| `npm run test:e2e` | Playwright specs (install browsers once with `npx playwright install`) |
+| `npm run format` / `format:check` | Prettier |
+| `npm run db:generate` | Generate SQL migrations from the Drizzle schema |
+| `npm run db:migrate` | Apply migrations to `DATABASE_URL` |
+
+The app builds and runs **without Supabase credentials** — only auth, storage and database features need them. This keeps CI and new contributors unblocked.
+
+---
+
+## 14. Environment variables
+
+Copy `.env.example` to `apps/web/.env.local` for the Next app, and to `.env` for Drizzle CLI use.
+
+| Variable | Required | Used by | Notes |
+| -------- | -------- | ------- | ----- |
+| `NEXT_PUBLIC_SUPABASE_URL` | Auth/DB | web | Supabase project URL |
+| `NEXT_PUBLIC_SUPABASE_ANON_KEY` | Auth/DB | web | Public anon key (RLS protects data) |
+| `SUPABASE_SERVICE_ROLE_KEY` | Server only | web, jobs | Never expose to the client |
+| `DATABASE_URL` | DB | Drizzle CLI, server | Postgres connection string (pooled) |
+| `GEMINI_API_KEY` | Parsing | server | Google AI Studio key (free tier) |
+| `NEXT_PUBLIC_APP_URL` | Links | web | e.g. `http://localhost:3000` |
+| `NEXT_PUBLIC_APP_NAME` | UI | web | Defaults to `ExamForge` |
+
+---
+
+## 15. Database workflow
+
+```bash
+# 1. Edit packages/db/src/schema.ts
+# 2. Generate SQL
+npm run db:generate
+# 3. Review the generated file in packages/db/drizzle/
+# 4. Apply (needs DATABASE_URL)
+npm run db:migrate
+```
+
+Row Level Security policies live in `packages/db/sql/rls.sql` because they are table- and role-level concerns that Drizzle doesn't model. They are applied during Phase 1 and must be re-checked whenever a table gains a new access path.
+
+---
+
+## 16. Quality gates
+
+- **Unit tests (Vitest):** scoring, negative marking, multi-select partial credit, numeric tolerance, breakdown aggregation, and later the parser's deterministic post-processing.
+- **Integration:** RLS policies — a user must not read another user's private test, in-progress answers, or unreleased answer key.
+- **E2E (Playwright):** landing page, then the critical path `upload → review → publish → attempt → score`.
+- **Parser eval job:** golden corpus metrics (F1, answer-key accuracy, edit rate) tracked per prompt/model change.
+- **CI:** `typecheck → lint → test → build` on every push and PR.
+
+No feature is "done" without at least one automated test on its core rule.
+
+---
+
+## 17. Security, integrity and privacy
+
+- **Authorization:** every query goes through RLS or an explicitly scoped server function. Service-role keys stay server-side only.
+- **Uploads:** signed URLs, MIME sniffing, 15 MB cap, SHA-256 dedupe, and a scheduled cleanup of source PDFs after publishing.
+- **Exam integrity:** server clock, immutable attempts, answer keys withheld until submission, rate-limited attempt creation. Integrity events are advisory flags for the test owner.
+- **Rate limits:** per-user parse and attempt quotas stored in Postgres, so the free AI tier can't be drained by one account.
+- **AI privacy:** parsed content is sent to Google's free tier, which may use inputs to improve its products. This is disclosed on the upload screen; test owners are told to upload only material they have the right to share.
+- **Content rights:** uploads require an ownership attestation; public tests have a report button and a takedown path.
+- **PII:** no phone numbers, no ID verification, no payment data in v1.
+
+---
+
+## 18. Decisions log
+
+| Date | Decision | Rationale |
+| ---- | -------- | --------- |
+| 2026-12-15 | **Repo name: ExamForge** | "Forge a test from a paper" — action-oriented, brandable |
+| 2026-12-15 | **Next.js + Supabase + Drizzle, npm workspaces + Turborepo** | One language, free managed Postgres/Auth/Storage, typed SQL |
+| 2026-12-15 | **No Trigger.dev in the MVP** | Free-tier only; inline streamed parsing is enough until OCR arrives |
+| 2026-12-15 | **Digital PDFs first, handwriting in Phase 7** | Ship the vertical slice fast; don't bet the MVP on vision accuracy |
+| 2026-12-15 | **Gemini Flash free tier for structuring** | Free, strong structured JSON, same code path upgrades to paid |
+| 2026-12-15 | **Immutable `test_version` + attempt snapshot** | History and results must stay reproducible after edits |
+| 2026-12-15 | **Options stored as jsonb on questions** | Always read with the question; avoids joins and migration churn |
+| 2026-12-15 | **Manual editor before the parser** | Keeps the product usable when parsing fails; becomes the Review Studio |
+| 2026-12-15 | **Vertical slice as M1** | Proves the whole idea before investing in community features |
+
+---
+
+## 19. Assumptions
+
+- English-only UI and exam content for v1; the schema and parser tolerate other languages.
+- Email + password + Google sign-in; email confirmation disabled during early beta.
+- Public tests are indexable by search engines; users attest to having the rights to uploaded material.
+- Free-tier AI processing of uploaded papers is acceptable with disclosure.
+- The local folder may stay `exam_point`; the canonical project name is **ExamForge**.
+
+---
+
+## 20. Non-goals for v1
+
+- Replacing a real exam authority, proctoring, or certification.
+- A marketplace with payouts.
+- Mobile-native apps.
+- Real-time multiplayer tests.
+- Perfect parsing of every layout. The human review step exists on purpose.
+
+---
+
+## License
+
+TBD. The repository is public for development; a license will be chosen before v1.0.
