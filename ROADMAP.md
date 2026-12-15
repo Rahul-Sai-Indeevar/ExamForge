@@ -6,7 +6,7 @@ Legend: `[x]` done · `[~]` in progress · `[ ]` not started
 
 ---
 
-## Phase 0 — Foundations ✅
+## Phase 0 — Foundations
 
 - [x] npm workspaces + Turborepo skeleton (`apps/web`, `packages/core`, `packages/db`, `packages/ui`)
 - [x] Next.js 15 App Router, strict TypeScript, Tailwind CSS v4
@@ -26,7 +26,7 @@ Legend: `[x]` done · `[~]` in progress · `[ ]` not started
 
 ---
 
-## Phase 1 — Auth & shell ✅
+## Phase 1 — Auth & shell
 
 - [x] Supabase project provisioned; env wired for Next.js and the Drizzle CLI
 - [x] Migrations applied (14 tables)
@@ -53,7 +53,7 @@ Legend: `[x]` done · `[~]` in progress · `[ ]` not started
 - [ ] Heuristic segmentation: numbered questions, option labels, answer-key section, two-column ordering
 - [ ] Gemini Flash structuring with Zod validation and retry
 - [ ] Parse job progress + error surfaces
-- [ ] Review Studio: PDF pages ↔ question cards, confidence badges, add/remove/merge/split, answer key fixes
+- [ ] Review Studio: PDF pages and question cards, confidence badges, add/remove/merge/split, answer key fixes
 - [ ] Timed attempt runner: countdown, question palette, autosave, localStorage backup, resume, auto-submit
 - [ ] Scoring + results page with marks breakdown
 - [ ] Unit tests: scoring edge cases, segmentation fixtures
