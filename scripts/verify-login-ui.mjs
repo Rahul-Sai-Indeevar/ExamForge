@@ -43,6 +43,7 @@ const sql = postgres(databaseUrl, {
 const email = `ui-probe-${Date.now()}@examforge.test`;
 const password = "UiProbePass123!";
 let userId = null;
+let signupUserId = null;
 let browser = null;
 let failed = false;
 
@@ -105,6 +106,47 @@ try {
 
   await page.goto(`${appUrl}/dashboard`, { waitUntil: "networkidle" });
   check("Protected route redirects after sign out", page.url().includes("/login"));
+
+  // -------------------------------------------------------------------------
+  // Signup through the real form
+  // -------------------------------------------------------------------------
+  const signupEmail = `signup-probe-${Date.now()}@examforge.test`;
+  const signupUsername = `signupprobe${Date.now().toString().slice(-6)}`;
+  const signupPassword = "SignupProbe123!";
+
+  const signupPage = await browser.newPage({ viewport: { width: 1440, height: 1000 } });
+  await signupPage.goto(`${appUrl}/signup`, { waitUntil: "networkidle" });
+  await signupPage.getByLabel("Username").fill(signupUsername);
+  await signupPage.getByLabel("Email").fill(signupEmail);
+  await signupPage.getByLabel("Password").fill(signupPassword);
+  await signupPage.getByRole("button", { name: "Create account" }).click();
+
+  await signupPage.waitForURL("**/dashboard", { timeout: 30_000 });
+  check("Signup redirects to dashboard", true, signupPage.url());
+
+  const signupHeading = (await signupPage.getByRole("heading", { level: 1 }).textContent()) ?? "";
+  check(
+    "Signup dashboard greets the new user",
+    signupHeading.toLowerCase().includes(signupUsername.toLowerCase()),
+    signupHeading.trim(),
+  );
+
+  const [signupProfile] = await sql`
+    select id, username from public.profiles where username = ${signupUsername}
+  `;
+  signupUserId = signupProfile?.id ?? null;
+  check(
+    "Signup created a profile row",
+    Boolean(signupUserId),
+    signupProfile ? `@${signupProfile.username}` : "missing",
+  );
+
+  if (process.env.SIGNUP_SCREENSHOT_PATH) {
+    await signupPage.screenshot({ path: process.env.SIGNUP_SCREENSHOT_PATH, fullPage: true });
+    check("Signup screenshot saved", true, process.env.SIGNUP_SCREENSHOT_PATH);
+  }
+
+  await signupPage.context().close();
 } catch (error) {
   failed = true;
   console.error(`\nUnexpected error: ${error.message}`);
@@ -121,6 +163,22 @@ try {
       select count(*)::int as count from public.profiles where id = ${userId}
     `;
     check("Profile cascaded on delete", after.count === 0);
+  }
+  if (signupUserId) {
+    const deleted = await fetch(`${projectUrl}/auth/v1/admin/users/${signupUserId}`, {
+      method: "DELETE",
+      headers: adminHeaders,
+    }).catch(() => null);
+    check(
+      "Signup test user deleted",
+      Boolean(deleted?.ok),
+      deleted ? `HTTP ${deleted.status}` : "",
+    );
+
+    const [after] = await sql`
+      select count(*)::int as count from public.profiles where id = ${signupUserId}
+    `;
+    check("Signup profile cascaded on delete", after.count === 0);
   }
   await sql.end({ timeout: 5 }).catch(() => {});
 }
