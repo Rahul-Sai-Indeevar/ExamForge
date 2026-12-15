@@ -134,10 +134,6 @@ if (!databaseUrl) {
   }
 }
 
-if (!env.GEMINI_API_KEY) {
-  warnings.push("GEMINI_API_KEY is empty (fine for now, required in Phase 2)");
-}
-
 console.log("\nExamForge environment check\n───────────────────────────");
 for (const line of ok) console.log(`  ok     ${line}`);
 for (const line of warnings) console.log(`  warn   ${line}`);
@@ -201,6 +197,32 @@ if (projectUrl && secretKey) {
     warnings.push(`Auth admin check skipped: ${error.message}`);
     console.log(`  warn   Auth admin check skipped: ${error.message}`);
   }
+}
+
+// Gemini ---------------------------------------------------------------------
+if (env.GEMINI_API_KEY) {
+  try {
+    const response = await fetch("https://generativelanguage.googleapis.com/v1beta/models", {
+      headers: { "x-goog-api-key": env.GEMINI_API_KEY },
+      signal: AbortSignal.timeout(20_000),
+    });
+    if (response.ok) {
+      const payload = await response.json();
+      const names = Array.isArray(payload.models) ? payload.models.map((m) => m.name) : [];
+      const flash = names.find((name) => name.includes("flash"));
+      console.log(
+        `  ok     Gemini key accepted · ${names.length} models${flash ? ` · ${flash.replace("models/", "")}` : ""}`,
+      );
+    } else {
+      problems.push(`Gemini key rejected (HTTP ${response.status})`);
+      console.log(`  FAIL   Gemini key rejected (HTTP ${response.status})`);
+    }
+  } catch (error) {
+    warnings.push(`Gemini check skipped: ${error.message}`);
+    console.log(`  warn   Gemini check skipped: ${error.message}`);
+  }
+} else {
+  warnings.push("GEMINI_API_KEY is empty (required in Phase 2)");
 }
 
 // Database ------------------------------------------------------------------
