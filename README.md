@@ -505,6 +505,8 @@ npm run dev
 
 The app builds and runs **without Supabase credentials** — only auth, storage and database features need them. This keeps CI and new contributors unblocked.
 
+If the dashboard times out on `db.<project-ref>.supabase.co:5432` after login, switch `DATABASE_URL` in both `.env` and `apps/web/.env.local` to the Supabase pooler (`<region>.pooler.supabase.com:6543`, user `postgres.<project-ref>`) and restart `npm run dev`. The direct database host is IPv6-only and is unreachable on some networks.
+
 ---
 
 ## 14. Environment variables
@@ -516,7 +518,7 @@ Copy `.env.example` to `apps/web/.env.local` for the Next app, and to `.env` for
 | `NEXT_PUBLIC_SUPABASE_URL` | Auth/DB | web | Supabase project URL |
 | `NEXT_PUBLIC_SUPABASE_ANON_KEY` | Auth/DB | web | Publishable key (`sb_publishable_…`) or legacy anon JWT. Safe to expose. |
 | `SUPABASE_SERVICE_ROLE_KEY` | Server only | web, jobs | Secret key (`sb_secret_…`) or legacy service_role JWT. Never expose. |
-| `DATABASE_URL` | DB | Drizzle CLI, server | Postgres URI (add `?sslmode=require`) |
+| `DATABASE_URL` | DB | Drizzle CLI, server | Supabase pooled URI (`*.pooler.supabase.com:6543`, `postgres.<project-ref>` user, `?sslmode=require`); the direct `db.<project-ref>.supabase.co:5432` host is IPv6-only and may time out |
 | `GEMINI_API_KEY` | Parsing | server | Google AI Studio key (free tier) |
 | `GEMINI_MODEL` | Optional | server | Defaults to `gemini-3.5-flash-lite` |
 | `NEXT_PUBLIC_APP_URL` | Links | web | e.g. `http://localhost:3000` |
