@@ -4,9 +4,9 @@
 
 Upload a PDF of questions and answers → review the parsed questions → publish a timed exam → attempt it anytime → get an automatic score with a full marks breakdown → retake it and see how much you improved → share it publicly, climb the leaderboard, and discover similar tests.
 
-> Status: **Phase 5 — Public library & leaderboards** complete · Next: **Phase 6 recommendations**
+> Status: **Phase 5.5 — Advanced analytics** complete · Next: **Phase 6 recommendations**
 >
-> Working today: manual test builder, typed-PDF import for MCQ and fill-in-the-blank papers (Gemini + heuristic fallback), Review Studio, immutable publish, timed attempts with autosave/resume, section timers and JEE-style review controls, advisory integrity signals, instant scoring, answer review, filtered attempt history, previous/best comparisons, weak-topic detection, score trend charts, public/unlisted/private tests, full-text search with typo tolerance, URL-synced filters, share pages with OpenGraph metadata, sitemap/robots, content-rights attestation, reporting, and per-test plus global leaderboards.
+> Working today: manual test builder, typed-PDF import for MCQ and fill-in-the-blank papers (Gemini + heuristic fallback), Review Studio, immutable publish, timed attempts with autosave/resume, section timers and JEE-style review controls, advisory integrity signals, instant scoring, answer review, filtered attempt history, previous/best comparisons, weak-topic detection, score trend charts, section/difficulty/topic bar charts, time donuts, strong/weak section plots, profile analytics with filters and activity heatmaps, public/unlisted/private tests, full-text search with typo tolerance, URL-synced filters, share pages with OpenGraph metadata, sitemap/robots, content-rights attestation, reporting, and per-test plus global leaderboards.
 
 ---
 
@@ -62,7 +62,7 @@ The three layers of the product have very different risk profiles:
 
 ## 2. Product scope
 
-### Delivered (Phases 0–5)
+### Delivered (Phases 0–5.5)
 
 - Email/password sign-in (Google OAuth before public launch).
 - Create a test manually **or** import a digital (text-layer) PDF.
@@ -70,6 +70,8 @@ The three layers of the product have very different risk profiles:
 - Timed attempts: countdown, autosave, resume after reload, server-enforced deadline.
 - Auto-scoring with negative marking, marks split by section / topic / difficulty / question type.
 - Attempt history, retake comparison, improvement and regression deltas, weak-topic detection.
+- Advanced results analytics: section/difficulty/topic bars, score-versus-accuracy plots, time-distribution donuts and strong/weak section signals.
+- Profile analytics at `/dashboard/analytics`: aggregate filters, favourite section/topic and most-attempted test, difficulty and topic heatmaps, weekday/time activity heatmap and score trend.
 - Private, unlisted and public visibility with shareable slugs, SEO metadata, OpenGraph images, sitemap and robots rules.
 - Search (Postgres full-text + trigram) and filters: exam type, subject, difficulty, duration, language, tags and question count, with sort, pagination and URL-synced state.
 - Per-test leaderboard (best attempt per user, shorter time as tiebreak) and a global board (XP from percentile points, minimum three public tests).
@@ -331,6 +333,8 @@ awarded = correct ? marks : attempted ? -negativeMarks : 0
 - **Accuracy** = correct ÷ attempted. **Speed** = median and per-question time.
 - **Percentile** against the cohort that attempted the same test version.
 - **Improvement:** pure functions in `packages/core/src/analytics.ts` compare the current attempt with the previous graded attempt and the personal best — score, percentage, accuracy and time deltas, plus per-topic deltas sorted weakest first. Topics below 60% of marks are flagged as weak topics, and the results page answers "what improved and what regressed?" in one screen.
+- **Advanced breakdown:** `buildPerformanceRows` aggregates marks, accuracy and per-question answer time by section, difficulty or topic. The results page adds grouped score/accuracy/time bars, time-distribution donuts, an accuracy-versus-score bubble plot and strongest/weakest section cards. All charts are dependency-free, server-rendered SVG/CSS.
+- **Profile analytics:** `buildProfileAnalytics` combines completed attempts into summary metrics, favourite section/topic, most-attempted test, strongest/weakest areas, a weekday × four-hour activity heatmap and a topic × difficulty performance heatmap. `/dashboard/analytics` supports test and time-range filters (`30`, `90`, `365` or all time) and reads the latest 200 completed attempts.
 - **History:** `/dashboard/attempts` filters by test and status, sorts newest/oldest/best/worst, and renders a dependency-free SVG score trend chart. The results page shows the same trend for the test with the current attempt highlighted.
 
 ---
@@ -372,6 +376,7 @@ Estimates assume **one developer, ~15–20 h/week**, including tests but excludi
 | 3 | **Exam engine hardening** | All question types, sections, negative marking, auto-submit, answer review, breakdown UI | Deadline enforced server-side; every setting behaves as specified | 1.5 wk | Complete |
 | 4 | **History & improvement** | Attempt list, retake comparison, deltas, trend charts, weak topics | "You improved +12 marks; weak in Organic Chemistry" | 1 wk | Complete |
 | 5 | **Public library & leaderboards** | Visibility, slugs, SEO pages, OG images, FTS + trigram search, filters, sort, pagination, reporting, rights attestation, per-test and global boards | Search + filters return correct, shareable results; grading updates leaderboards | 1.5 wk | Complete |
+| 5.5 | **Advanced analytics** | Section/difficulty/topic bars, time donuts, score-vs-accuracy plots, strong/weak signals, filtered profile analytics, favourite topics/sections, activity and topic-difficulty heatmaps | Results and profile explain where marks and time went, and what to practise next | 3–4 d | Complete |
 | 6 | **Recommendations & board polish** | Version-scoped boards, tie/retake/deleted-test hardening, similar tests on results and test pages | Boards correct under ties and retakes; recommendations are relevant and fast | 1 wk | Planned |
 | 7 | **Robust ingestion** | Scans, handwriting via vision model, two-column/table and image/diagram extraction, verification pass, confidence gating, image crops, eval harness | ≥ 90% answer-key accuracy on typed, ≥ 75% on handwritten; edit rate tracked | 2–3 wk | Planned |
 | 8 | **AI test generation** | Topic → generated test with key + explanations, same review flow | "Generate 20 MCQs on photosynthesis, 30 min" works | 1 wk | Planned |
@@ -381,7 +386,7 @@ Estimates assume **one developer, ~15–20 h/week**, including tests but excludi
 
 - **M1 — end of Phase 2 (~3 weeks):** demoable "PDF → timed exam → score". The go/no-go moment.
 - **M2 — end of Phase 4 (~5–6 weeks):** private product: create, take, retake, track improvement.
-- **M3 — end of Phase 5:** public library, search, share pages and leaderboards live. Phase 6 adds recommendations and version-scoped board hardening.
+- **M3 — end of Phase 5.5:** public library, search, share pages, leaderboards and advanced personal analytics live. Phase 6 adds recommendations and version-scoped board hardening.
 - **M4 — end of Phase 9 (~14–16 weeks):** v1.0: handwriting, AI generation, hardened.
 
 Phase 2 shipped in this order:
@@ -421,6 +426,14 @@ Phase 5 shipped in this order:
 4. Content-rights attestation for unlisted/public tests, plus a signed-in report form and report persistence.
 5. Per-test leaderboards and a global percentile-XP board. Grading upserts `leaderboard_entries` atomically, and a SQL backfill covers attempts graded before Phase 5.
 6. Discovery filter unit tests and E2E coverage for public publishing, library search, test share pages and leaderboards.
+
+Phase 5.5 shipped in this order:
+
+1. Pure section/difficulty/topic aggregation with per-question answer time, plus profile-level summary, favourite and extreme-area helpers in `packages/core`.
+2. Dependency-free SVG/CSS chart components: grouped bars, donuts, accuracy-vs-score bubbles and heatmaps.
+3. Results-page advanced breakdown with strong/weak section signals and separate section/difficulty charts.
+4. `/dashboard/analytics` with test/time-range filters, KPI cards, favourite section/topic, most-attempted test, activity and topic-difficulty heatmaps and a score trend.
+5. Unit tests for advanced aggregation, profile analytics, empty profiles and analytics filter parsing; E2E assertions for results charts and the filtered profile analytics page.
 
 ---
 
@@ -530,9 +543,9 @@ Row Level Security policies live in `packages/db/sql/rls.sql` because they are t
 
 ## 16. Quality gates
 
-- **Unit tests (Vitest):** scoring, negative marking, multi-select partial credit, numeric tolerance, breakdown aggregation, parser heuristics including fill-in-the-blank papers, section windows and deadline boundaries, editor validation, answer normalisation, improvement/regression deltas, per-topic comparisons, weak-topic detection, discovery filter parsing and duration/question-count buckets.
+- **Unit tests (Vitest):** scoring, negative marking, multi-select partial credit, numeric tolerance, breakdown aggregation, parser heuristics including fill-in-the-blank papers, section windows and deadline boundaries, editor validation, answer normalisation, improvement/regression deltas, per-topic comparisons, weak-topic detection, advanced section/difficulty/profile analytics, activity and topic-difficulty heatmap aggregation, analytics filter parsing, discovery filter parsing and duration/question-count buckets.
 - **Integration:** RLS policies (a user must not read another user's private test or answers), plus `verify:auth` and `verify:import` scripts that create and clean up temporary users, storage objects and rows. `verify:import` imports both an MCQ paper and a fill-in-the-blank paper, and accepts the heuristic fallback when Gemini is temporarily unavailable.
-- **E2E (Playwright):** landing/auth pages, public discovery/leaderboard rendering, and the critical path `create → publish → attempt → retake → compare → publish publicly → discover → leaderboard`. It covers the submit lock overlay and frozen timer, JEE review controls, mark persistence, comparison deltas, history filters, public search, dynamic OG images, leaderboard updates after grading and a non-owner report submission. The typed-PDF import path has a dedicated browser script.
+- **E2E (Playwright):** landing/auth pages, public discovery/leaderboard rendering, and the critical path `create → publish → attempt → retake → compare → analytics → publish publicly → discover → leaderboard`. It covers the submit lock overlay and frozen timer, JEE review controls, mark persistence, comparison deltas, results section/difficulty charts, filtered profile analytics, history filters, public search, dynamic OG images, leaderboard updates after grading and a non-owner report submission. The typed-PDF import path has a dedicated browser script.
 - **Parser eval job:** golden corpus metrics (F1, answer-key accuracy, edit rate) tracked per prompt/model change (Phase 7).
 - **CI:** `typecheck → lint → test → build` on every push and PR.
 
@@ -584,6 +597,9 @@ No feature is "done" without at least one automated test on its core rule.
 | 2026-12-16 | **Leaderboards are test-level for now** | Best attempt per user is correct across retakes; version-scoped boards need a version key and land with Phase 6 hardening |
 | 2026-12-16 | **Global XP is computed from percentile points on public tests** | Prevents private-test farming and requires at least 3 public tests; the board is read dynamically from denormalised rows |
 | 2026-12-16 | **Leaderboard upserts happen in the grading transaction** | A submitted attempt and its best-score entry cannot diverge if the request is interrupted |
+| 2026-12-16 | **Advanced analytics are pure core aggregation plus server-rendered charts** | Results and profile views stay consistent, testable and dependency-free; no chart bundle is shipped to the browser |
+| 2026-12-16 | **Profile analytics re-grade the latest 200 snapshots and group sections/topics by title** | Keeps one page load inexpensive and lets repeated section/topic names aggregate across tests; immutable snapshots keep the maths reproducible |
+| 2026-12-16 | **Profile activity heatmaps use UTC** | Server rendering is deterministic without storing a per-user timezone; the UI labels the UTC basis explicitly |
 
 ---
 

@@ -1,11 +1,14 @@
 import { describe, expect, it } from "vitest";
 import {
   buildAttemptMetrics,
+  buildPerformanceRows,
+  buildProfileAnalytics,
   compareAttemptMetrics,
   compareTopicRows,
   findWeakTopics,
   rowPercentage,
   type AttemptMetrics,
+  type ProfileAnalyticsAttempt,
 } from "./analytics";
 import { gradeAttempt } from "./scoring";
 import type { BreakdownRow, Question } from "./types";
@@ -317,5 +320,265 @@ describe("findWeakTopics", () => {
     expect(findWeakTopics(rows).map((topic) => topic.key)).toEqual(["Below"]);
     expect(findWeakTopics(rows, 50)).toEqual([]);
     expect(findWeakTopics(rows, 51).map((topic) => topic.key)).toEqual(["Below"]);
+  });
+});
+
+describe("advanced performance analytics", () => {
+  const sections = [
+    { id: "s-mech", title: "Mechanics", orderIndex: 0 },
+    { id: "s-org", title: "Organic", orderIndex: 1 },
+  ];
+
+  const analyticsQuestions: Question[] = [
+    {
+      id: "a1",
+      type: "single_choice",
+      prompt: "Mechanics easy",
+      options: [
+        { label: "A", text: "A" },
+        { label: "B", text: "B" },
+      ],
+      correctAnswer: "A",
+      topic: "Kinematics",
+      difficulty: "easy",
+      sectionId: "s-mech",
+      marks: 4,
+    },
+    {
+      id: "a2",
+      type: "single_choice",
+      prompt: "Mechanics medium",
+      options: [
+        { label: "A", text: "A" },
+        { label: "B", text: "B" },
+      ],
+      correctAnswer: "B",
+      topic: "Kinematics",
+      difficulty: "medium",
+      sectionId: "s-mech",
+      marks: 4,
+    },
+    {
+      id: "a3",
+      type: "single_choice",
+      prompt: "Organic hard",
+      options: [
+        { label: "A", text: "A" },
+        { label: "B", text: "B" },
+      ],
+      correctAnswer: "A",
+      topic: "Organic Chemistry",
+      difficulty: "hard",
+      sectionId: "s-org",
+      marks: 4,
+    },
+    {
+      id: "a4",
+      type: "single_choice",
+      prompt: "Organic hard two",
+      options: [
+        { label: "A", text: "A" },
+        { label: "B", text: "B" },
+      ],
+      correctAnswer: "B",
+      topic: "Organic Chemistry",
+      difficulty: "hard",
+      sectionId: "s-org",
+      marks: 8,
+    },
+    {
+      id: "b1",
+      type: "single_choice",
+      prompt: "Mechanics easy retry",
+      options: [
+        { label: "A", text: "A" },
+        { label: "B", text: "B" },
+      ],
+      correctAnswer: "A",
+      topic: "Kinematics",
+      difficulty: "easy",
+      sectionId: "s-mech",
+      marks: 4,
+    },
+    {
+      id: "b2",
+      type: "single_choice",
+      prompt: "Organic hard retry",
+      options: [
+        { label: "A", text: "A" },
+        { label: "B", text: "B" },
+      ],
+      correctAnswer: "B",
+      topic: "Organic Chemistry",
+      difficulty: "hard",
+      sectionId: "s-org",
+      marks: 4,
+    },
+  ];
+
+  function analyticsAttempt(
+    id: string,
+    questions: Question[],
+    startedAt: string,
+    durationSeconds: number,
+    answers: { questionId: string; response: string | null; timeSpentSeconds: number }[],
+  ): ProfileAnalyticsAttempt {
+    return {
+      id,
+      testId: "test-1",
+      testTitle: "Physics mock",
+      startedAt,
+      durationSeconds,
+      graded: gradeAttempt({ questions, answers }),
+      questions,
+      sections,
+    };
+  }
+
+  const firstAttempt = analyticsAttempt(
+    "attempt-1",
+    analyticsQuestions.slice(0, 4),
+    "2026-01-05T10:00:00.000Z",
+    200,
+    [
+      { questionId: "a1", response: "A", timeSpentSeconds: 30 },
+      { questionId: "a2", response: "A", timeSpentSeconds: 60 },
+      { questionId: "a3", response: "A", timeSpentSeconds: 90 },
+      { questionId: "a4", response: null, timeSpentSeconds: 0 },
+    ],
+  );
+
+  const secondAttempt = analyticsAttempt(
+    "attempt-2",
+    analyticsQuestions.slice(4),
+    "2026-01-06T14:00:00.000Z",
+    100,
+    [
+      { questionId: "b1", response: "A", timeSpentSeconds: 20 },
+      { questionId: "b2", response: "B", timeSpentSeconds: 40 },
+    ],
+  );
+
+  it("aggregates marks, accuracy and time by section, difficulty and topic", () => {
+    const sectionRows = buildPerformanceRows([firstAttempt, secondAttempt], "section");
+    const mechanics = sectionRows.find((row) => row.key === "mechanics");
+    const organic = sectionRows.find((row) => row.key === "organic");
+
+    expect(mechanics).toMatchObject({
+      questionCount: 3,
+      correct: 2,
+      incorrect: 1,
+      marks: 8,
+      maxMarks: 12,
+      percentage: 66.67,
+      accuracy: 66.67,
+      timeSpentSeconds: 110,
+    });
+    expect(organic).toMatchObject({
+      questionCount: 3,
+      correct: 2,
+      incorrect: 0,
+      unanswered: 1,
+      marks: 8,
+      maxMarks: 16,
+      percentage: 50,
+      accuracy: 100,
+      timeSpentSeconds: 130,
+    });
+
+    const difficultyRows = buildPerformanceRows([firstAttempt, secondAttempt], "difficulty");
+    expect(difficultyRows.map((row) => [row.key, row.percentage])).toEqual([
+      ["easy", 100],
+      ["medium", 0],
+      ["hard", 50],
+    ]);
+  });
+
+  it("builds profile summary, strongest and weakest areas, favourites and timeline", () => {
+    const analytics = buildProfileAnalytics([firstAttempt, secondAttempt]);
+
+    expect(analytics).toMatchObject({
+      attemptCount: 2,
+      testCount: 1,
+      totalQuestions: 6,
+      totalTimeSeconds: 300,
+      totalMarks: 16,
+      maxMarks: 28,
+      averagePercentage: 70,
+      averageAccuracy: 80,
+      weightedPercentage: 57.14,
+      bestPercentage: 100,
+      latestPercentage: 100,
+      totalCorrect: 4,
+      totalWrong: 1,
+      totalUnanswered: 1,
+      lastAttemptAt: "2026-01-06T14:00:00.000Z",
+    });
+    expect(analytics.strongestSection?.label).toBe("Mechanics");
+    expect(analytics.weakestSection?.label).toBe("Organic");
+    expect(analytics.strongestTopic?.label).toBe("Kinematics");
+    expect(analytics.weakestTopic?.label).toBe("Organic Chemistry");
+    expect(analytics.favoriteSection?.label).toBe("Organic");
+    expect(analytics.favoriteTopic?.label).toBe("Organic Chemistry");
+    expect(analytics.mostAttemptedTest).toMatchObject({
+      title: "Physics mock",
+      attemptCount: 2,
+    });
+    expect(analytics.timeline.map((point) => point.id)).toEqual(["attempt-1", "attempt-2"]);
+  });
+
+  it("builds weekday/time activity blocks and a topic-difficulty heatmap", () => {
+    const analytics = buildProfileAnalytics([firstAttempt, secondAttempt]);
+
+    expect(analytics.activity.days).toHaveLength(7);
+    expect(analytics.activity.blocks).toHaveLength(6);
+    expect(analytics.activity.cells).toHaveLength(42);
+    expect(
+      analytics.activity.cells.find((cell) => cell.dayIndex === 0 && cell.blockIndex === 2),
+    ).toMatchObject({
+      attemptCount: 1,
+      questionCount: 4,
+      timeSpentSeconds: 200,
+    });
+    expect(analytics.activity.mostActiveDay).toBe("Mon");
+    expect(analytics.activity.mostActiveBlock).toBe("08-12");
+
+    const kinematicsEasy = analytics.topicDifficulty.cells.find(
+      (cell) => cell.topic === "Kinematics" && cell.difficulty === "easy",
+    );
+    const organicHard = analytics.topicDifficulty.cells.find(
+      (cell) => cell.topic === "Organic Chemistry" && cell.difficulty === "hard",
+    );
+    expect(kinematicsEasy).toMatchObject({
+      questionCount: 2,
+      percentage: 100,
+      timeSpentSeconds: 50,
+    });
+    expect(organicHard).toMatchObject({
+      questionCount: 3,
+      percentage: 50,
+      accuracy: 100,
+      timeSpentSeconds: 130,
+    });
+  });
+
+  it("handles an empty profile without dividing by zero", () => {
+    const analytics = buildProfileAnalytics([]);
+
+    expect(analytics).toMatchObject({
+      attemptCount: 0,
+      testCount: 0,
+      totalQuestions: 0,
+      totalTimeSeconds: 0,
+      averagePercentage: 0,
+      averageAccuracy: 0,
+      weightedPercentage: 0,
+      bestPercentage: 0,
+      latestPercentage: 0,
+      lastAttemptAt: null,
+    });
+    expect(analytics.strongestSection).toBeNull();
+    expect(analytics.mostAttemptedTest).toBeNull();
+    expect(analytics.topicDifficulty.topics).toEqual([]);
   });
 });

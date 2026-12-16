@@ -30,6 +30,7 @@ import {
   type SubmittedAnswer,
   type TopicDelta,
 } from "@examforge/core";
+import { AttemptAnalytics } from "@/components/analytics/attempt-analytics";
 import { ScoreTrendChart } from "@/components/attempts/score-trend-chart";
 import { Badge, type BadgeTone } from "@/components/ui/form";
 import { startAttemptAction } from "@/lib/attempts/actions";
@@ -268,7 +269,6 @@ export default async function ResultsPage({ params }: { params: Promise<{ id: st
 
   const passed = graded.percentage >= snapshot.settings.passPercentage;
   const resultByQuestion = new Map(graded.results.map((result) => [result.questionId, result]));
-  const sectionLabels = new Map(snapshot.sections.map((section) => [section.id, section.title]));
   const typeLabels = new Map([
     ["single_choice", "Single choice"],
     ["multi_choice", "Multiple choice"],
@@ -482,15 +482,17 @@ export default async function ResultsPage({ params }: { params: Promise<{ id: st
           </section>
         ) : null}
 
-        {graded.bySection.length +
-          graded.byTopic.length +
-          graded.byDifficulty.length +
-          graded.byType.length >
-        0 ? (
+        <AttemptAnalytics
+          graded={graded}
+          questions={snapshot.questions}
+          sections={snapshot.sections}
+          durationSeconds={attempt.durationSeconds}
+          testTitle={snapshot.title}
+        />
+
+        {graded.byTopic.length + graded.byType.length > 0 ? (
           <section className="grid gap-3 lg:grid-cols-2">
-            <Breakdown title="By section" rows={graded.bySection} labels={sectionLabels} />
             <Breakdown title="By topic" rows={graded.byTopic} />
-            <Breakdown title="By difficulty" rows={graded.byDifficulty} />
             <Breakdown title="By question type" rows={graded.byType} labels={typeLabels} />
           </section>
         ) : null}

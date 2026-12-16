@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
+  BarChart3,
   Compass,
   FileText,
   History,
@@ -18,6 +19,7 @@ const items = [
   { label: "My tests", href: "/dashboard/tests", icon: FileText },
   { label: "Import PDF", href: "/dashboard/import", icon: Upload },
   { label: "Attempts", href: "/dashboard/attempts", icon: History },
+  { label: "Analytics", href: "/dashboard/analytics", icon: BarChart3 },
   { label: "Discover", href: "/discover", icon: Compass },
   { label: "Leaderboard", href: "/leaderboard", icon: Trophy },
   { label: "Settings", href: "/dashboard/settings", icon: Settings, soon: true },

@@ -179,6 +179,12 @@ test.describe("Phase 2: paper to score", () => {
       await expect(page.getByTestId("comparison-best")).toContainText("No earlier graded attempt");
       await expect(page.getByTestId("weak-topics")).toContainText("Weak topics");
       await expect(page.getByTestId("weak-topics")).toContainText("50%");
+      await expect(page.getByTestId("attempt-advanced-analytics")).toBeVisible();
+      await expect(page.getByTestId("section-performance")).toBeVisible();
+      await expect(page.getByTestId("section-time-pie")).toBeVisible();
+      await expect(page.getByTestId("section-strength-plot")).toBeVisible();
+      await expect(page.getByTestId("difficulty-performance")).toBeVisible();
+      await expect(page.getByTestId("difficulty-time-pie")).toBeVisible();
 
       // Retake and answer both correctly, submitting immediately so the last pending
       // debounced answer has to be flushed before grading.
@@ -202,6 +208,8 @@ test.describe("Phase 2: paper to score", () => {
       await expect(page.getByTestId("topic-deltas")).toContainText("+50 pts");
       await expect(page.getByTestId("results-trend").locator("circle")).toHaveCount(2);
       await expect(page.getByTestId("weak-topics")).toContainText("No weak topics");
+      await expect(page.getByTestId("section-performance")).toContainText("100%");
+      await expect(page.getByTestId("difficulty-performance")).toContainText("100%");
 
       // The public library, share page and leaderboard use the same graded attempts.
       await page.goto(`/discover?q=${stamp}`, { waitUntil: "networkidle" });
@@ -238,6 +246,26 @@ test.describe("Phase 2: paper to score", () => {
       await page.getByTestId("apply-attempt-filters").click();
       await page.waitForURL(/status=in_progress/, { timeout: 15_000 });
       await expect(page.getByText("No attempts match these filters")).toBeVisible();
+
+      // Profile analytics aggregate both graded attempts and respect filters.
+      await page.goto("/dashboard/analytics", { waitUntil: "networkidle" });
+      await expect(page.getByTestId("profile-analytics")).toBeVisible();
+      await expect(page.getByRole("heading", { name: "Your analytics" })).toBeVisible();
+      await expect(page.getByTestId("profile-section-bars")).toBeVisible();
+      await expect(page.getByTestId("profile-section-time-pie")).toBeVisible();
+      await expect(page.getByTestId("profile-section-strength-plot")).toBeVisible();
+      await expect(page.getByTestId("profile-difficulty-bars")).toBeVisible();
+      await expect(page.getByTestId("profile-topic-bars")).toBeVisible();
+      await expect(page.getByTestId("activity-heatmap-grid")).toBeVisible();
+      await expect(page.getByTestId("topic-difficulty-heatmap-grid")).toBeVisible();
+      await expect(page.getByTestId("profile-score-trend").locator("circle")).toHaveCount(2);
+
+      await page.locator('select[name="test"]').selectOption({ index: 1 });
+      await page.locator('select[name="range"]').selectOption("90");
+      await page.getByTestId("apply-analytics-filters").click();
+      await page.waitForURL(/range=90/, { timeout: 15_000 });
+      await expect(page.getByTestId("analytics-scope")).toContainText(title);
+      await expect(page.getByTestId("profile-difficulty-bars")).toBeVisible();
 
       // A signed-in non-owner can report public content.
       await page.context().clearCookies();

@@ -31,8 +31,8 @@ const features = [
   },
   {
     icon: BarChart3,
-    title: "Marks division",
-    body: "See exactly where marks came from — by section, topic, difficulty and question type, including negative marking.",
+    title: "Deep analytics",
+    body: "See exactly where marks and time went — section and difficulty charts, strong/weak topics, profile heatmaps and score trends.",
   },
   {
     icon: BookOpenCheck,
@@ -71,6 +71,7 @@ const phases = [
   { n: "3", name: "Exam engine", status: "done" },
   { n: "4", name: "History", status: "done" },
   { n: "5", name: "Public library", status: "done" },
+  { n: "5.5", name: "Advanced analytics", status: "done" },
   { n: "6", name: "Recommendations", status: "next" },
   { n: "7", name: "Handwriting", status: "queued" },
   { n: "8", name: "AI generation", status: "queued" },
@@ -142,7 +143,7 @@ export default function HomePage() {
           <div>
             <span className="inline-flex items-center gap-2 rounded-full border border-emerald-400/25 bg-emerald-400/10 px-3 py-1 text-xs font-medium text-emerald-300">
               <CheckCircle2 className="size-3.5" aria-hidden />
-              Phase 5 complete · public library and leaderboards live
+              Phase 5.5 complete · advanced analytics live
             </span>
 
             <h1 className="mt-6 text-4xl font-semibold tracking-tight text-balance sm:text-5xl lg:text-[56px] lg:leading-[1.05]">
@@ -177,7 +178,7 @@ export default function HomePage() {
 
             <dl className="mt-12 grid grid-cols-2 gap-x-8 gap-y-6 sm:grid-cols-4">
               {[
-                ["Phase", "5 / 10"],
+                ["Phase", "5.5 / 10"],
                 ["Infra cost", "$0"],
                 ["First slice", "~3 wk"],
                 ["Core tests", "unit + e2e"],

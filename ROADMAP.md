@@ -132,6 +132,27 @@ Legend: `[x]` done · `[~]` in progress · `[ ]` not started
 
 ---
 
+## Phase 5.5 — Advanced analytics
+
+- [x] Pure section/difficulty/topic aggregation with per-question answer time
+- [x] Grouped score/accuracy/time-share bar charts
+- [x] Time-distribution donut charts by section and difficulty
+- [x] Accuracy-versus-score bubble plot for strong/weak section signals
+- [x] Strongest/weakest section and topic detection
+- [x] Filtered profile analytics (`/dashboard/analytics`) by test and time range
+- [x] Favourite section/topic and most-attempted test insights
+- [x] Weekday × four-hour practice activity heatmap
+- [x] Topic × difficulty performance heatmap
+- [x] Profile score trend and summary KPIs
+- [x] Unit tests for advanced aggregation, empty profiles and analytics filters
+- [x] E2E assertions for results charts and profile analytics filters
+
+**Exit:** results and the profile explain where marks and time went, which sections/topics are strong or weak, and when the student practises.
+
+**Phase 5.5 demo note:** every results page now includes grouped section and difficulty bars, time donuts, an accuracy-vs-score plot and strongest/weakest section cards. `/dashboard/analytics` adds summary metrics, favourite section/topic, most-attempted test, difficulty and topic heatmaps, a weekday/time activity heatmap and a score trend, with test and 30/90/365/all-time filters. Analytics re-grade the latest 200 immutable snapshots through pure functions in `packages/core`, so the profile and results views cannot drift. Charts are dependency-free server-rendered SVG/CSS.
+
+---
+
 ## Phase 6 — Recommendations & board polish
 
 - [ ] Version-scoped leaderboards

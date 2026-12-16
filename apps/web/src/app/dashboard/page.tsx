@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import {
   ArrowRight,
+  BarChart3,
   BookOpenCheck,
   CheckCircle2,
   Circle,
@@ -71,18 +72,27 @@ export default async function DashboardPage() {
 
   return (
     <div className="space-y-8">
-      <header>
-        <span className="inline-flex items-center gap-2 rounded-full border border-emerald-400/25 bg-emerald-400/10 px-3 py-1 text-xs font-medium text-emerald-300">
-          <CheckCircle2 className="size-3.5" aria-hidden />
-          Phase 3 · Exam engine hardened
-        </span>
-        <h1 className="mt-4 text-3xl font-semibold tracking-tight text-slate-50 sm:text-4xl">
-          Welcome, {firstName}.
-        </h1>
-        <p className="mt-2 max-w-2xl text-slate-400">
-          Import a typed question paper or build one by hand, review the answer key, publish an
-          immutable version, and take a timed attempt with instant scoring.
-        </p>
+      <header className="flex flex-wrap items-end justify-between gap-4">
+        <div>
+          <span className="inline-flex items-center gap-2 rounded-full border border-emerald-400/25 bg-emerald-400/10 px-3 py-1 text-xs font-medium text-emerald-300">
+            <CheckCircle2 className="size-3.5" aria-hidden />
+            Phase 5.5 · Advanced analytics live
+          </span>
+          <h1 className="mt-4 text-3xl font-semibold tracking-tight text-slate-50 sm:text-4xl">
+            Welcome, {firstName}.
+          </h1>
+          <p className="mt-2 max-w-2xl text-slate-400">
+            Import a typed question paper or build one by hand, take a timed attempt, then use
+            section, difficulty, topic and activity analytics to decide what to practise next.
+          </p>
+        </div>
+        <Link
+          href="/dashboard/analytics"
+          className="inline-flex h-10 items-center gap-2 rounded-lg border border-emerald-400/25 bg-emerald-400/10 px-4 text-sm font-semibold text-emerald-200 transition hover:bg-emerald-400/15"
+        >
+          <BarChart3 className="size-4" aria-hidden />
+          Open analytics
+        </Link>
       </header>
 
       {!databaseReady ? (
@@ -183,8 +193,8 @@ export default async function DashboardPage() {
         <div className="mt-4 grid gap-3 sm:grid-cols-3">
           {[
             [
-              "Phase 5 live",
-              "Public library, search and filters, share pages, reporting and leaderboards",
+              "Phase 5.5 live",
+              "Section, difficulty and topic charts, profile heatmaps, filters and score trends",
             ],
             [
               "Phase 6 next",
