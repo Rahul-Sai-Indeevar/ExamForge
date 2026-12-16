@@ -178,16 +178,19 @@ export default async function DashboardPage() {
       <section className="card-surface rounded-xl p-5">
         <div className="flex items-center gap-2">
           <Trophy className="size-4.5 text-amber-300" aria-hidden />
-          <h2 className="text-sm font-semibold text-slate-100">What unlocks next</h2>
+          <h2 className="text-sm font-semibold text-slate-100">What is live and next</h2>
         </div>
         <div className="mt-4 grid gap-3 sm:grid-cols-3">
           {[
             [
-              "Phase 3",
-              "Exam engine hardening: negative marking, auto-submit edge cases, richer review",
+              "Phase 5 live",
+              "Public library, search and filters, share pages, reporting and leaderboards",
             ],
-            ["Phase 4", "Attempt history, retake comparison, deltas and improvement charts"],
-            ["Phases 5–6", "Public library, search, leaderboards and recommendations"],
+            [
+              "Phase 6 next",
+              "Similar-test recommendations, version-scoped boards and popularity signals",
+            ],
+            ["Phase 7", "Handwriting, embedded images, diagrams and table ingestion"],
           ].map(([phase, detail]) => (
             <div key={phase} className="rounded-lg border border-white/8 p-3">
               <p className="text-xs font-semibold tracking-wide text-emerald-300 uppercase">

@@ -38,6 +38,7 @@ export function toEditorInput(
     subject: test.subject ?? "",
     difficulty: toDifficulty(test.difficulty),
     visibility: test.visibility,
+    rightsAttested: Boolean(test.rightsAttestedAt),
     tags: test.tags,
     settings: test.settings,
     sections: sectionList.map((section) => ({

@@ -23,6 +23,12 @@ function parseInput(raw: unknown) {
   return editorTestSchema.safeParse(raw);
 }
 
+function contentRightsError(input: { visibility: string; rightsAttested: boolean }) {
+  return input.visibility !== "private" && !input.rightsAttested
+    ? "Confirm that you have the right to share this content before making the test public or unlisted."
+    : null;
+}
+
 export async function createTestAction(): Promise<void> {
   const user = await requireUser();
   const input = createDefaultTest();
@@ -43,6 +49,9 @@ export async function saveDraftAction(testId: string, raw: unknown): Promise<Act
       fieldErrors: flattenFieldErrors(parsed.error),
     };
   }
+
+  const rightsError = contentRightsError(parsed.data);
+  if (rightsError) return { ok: false, error: rightsError };
 
   const test = await getOwnedTest(testId, user.id);
   if (!test) return { ok: false, error: "Test not found." };
@@ -78,6 +87,9 @@ export async function publishTestAction(testId: string, raw: unknown): Promise<A
       fieldErrors: flattenFieldErrors(parsed.error),
     };
   }
+
+  const rightsError = contentRightsError(parsed.data);
+  if (rightsError) return { ok: false, error: rightsError };
 
   const test = await getOwnedTest(testId, user.id);
   if (!test) return { ok: false, error: "Test not found." };

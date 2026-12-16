@@ -45,6 +45,7 @@ export function createDefaultTest(title = "Untitled test"): EditorTestInput {
     subject: "",
     difficulty: "medium",
     visibility: "private",
+    rightsAttested: false,
     tags: [],
     settings: { ...DEFAULT_TEST_SETTINGS },
     sections: [section],

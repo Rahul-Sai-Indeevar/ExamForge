@@ -134,6 +134,7 @@ async function insertTestShell(
       subject: cleanOptional(input.subject),
       difficulty: input.difficulty,
       visibility: input.visibility,
+      rightsAttestedAt: input.visibility !== "private" && input.rightsAttested ? new Date() : null,
       tags: input.tags,
       status: options.status ?? "draft",
       settings: input.settings,
@@ -195,6 +196,8 @@ export async function saveDraftContent(
         subject: cleanOptional(input.subject),
         difficulty: input.difficulty,
         visibility: input.visibility,
+        rightsAttestedAt:
+          input.visibility !== "private" && input.rightsAttested ? new Date() : null,
         tags: input.tags,
         settings: input.settings,
         updatedAt: new Date(),
@@ -423,6 +426,7 @@ export async function createTestFromParsedDocument(
     subject: document.subject ?? "",
     difficulty: "medium",
     visibility: "private",
+    rightsAttested: false,
     tags: [],
     settings,
     sections: [

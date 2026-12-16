@@ -2,7 +2,15 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Compass, FileText, History, LayoutDashboard, Settings, Upload } from "lucide-react";
+import {
+  Compass,
+  FileText,
+  History,
+  LayoutDashboard,
+  Settings,
+  Trophy,
+  Upload,
+} from "lucide-react";
 import { cn } from "@examforge/ui";
 
 const items = [
@@ -10,7 +18,8 @@ const items = [
   { label: "My tests", href: "/dashboard/tests", icon: FileText },
   { label: "Import PDF", href: "/dashboard/import", icon: Upload },
   { label: "Attempts", href: "/dashboard/attempts", icon: History },
-  { label: "Discover", href: "/discover", icon: Compass, soon: true },
+  { label: "Discover", href: "/discover", icon: Compass },
+  { label: "Leaderboard", href: "/leaderboard", icon: Trophy },
   { label: "Settings", href: "/dashboard/settings", icon: Settings, soon: true },
 ];
 

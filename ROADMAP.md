@@ -111,32 +111,36 @@ Legend: `[x]` done · `[~]` in progress · `[ ]` not started
 
 ---
 
-## Phase 5 — Public library
+## Phase 5 — Public library & leaderboards
 
-- [ ] Visibility: private / unlisted / public
-- [ ] Slug generation, share links, OpenGraph images
-- [ ] Public test detail page (stats, author, tags, leaderboard teaser)
-- [ ] Full-text search (`tsvector`) + trigram typo tolerance
-- [ ] Filters: exam type, subject, difficulty, duration, language, tags, question count
-- [ ] Sort + pagination + URL-synced state
-- [ ] SEO metadata, sitemap, robots rules
-- [ ] Report button
+- [x] Visibility: private / unlisted / public
+- [x] Slug generation, share links, OpenGraph images
+- [x] Public test detail page (stats, author, tags, leaderboard teaser)
+- [x] Full-text search (`tsvector`) + trigram typo tolerance
+- [x] Filters: exam type, subject, difficulty, duration, language, tags, question count
+- [x] Sort + pagination + URL-synced state
+- [x] SEO metadata, sitemap, robots rules
+- [x] Report button and content-rights attestation
+- [x] Per-test leaderboard: best attempt per user, duration tiebreak
+- [x] Global top scorers (XP from percentiles, min 3 public tests)
+- [x] Denormalised leaderboard updates on grading plus a backfill for older attempts
+- [x] Tests for discovery filters and the public publish/search/leaderboard E2E path
 
-**Exit:** "class 12 physics" + filters returns correct, fast, shareable results.
+**Exit:** "class 12 physics" + filters returns correct, shareable results; graded attempts appear on per-test and global boards.
+
+**Phase 5 demo note:** `/discover` searches public tests with full-text and trigram matching, keeps filters in the URL, and paginates. Public test pages show author, tags, community stats, a top-five leaderboard teaser, copy-link, dynamic OpenGraph images, SEO metadata, sitemap and robots rules. Unlisted/public tests require rights attestation; signed-in users can report content. Grading upserts the best entry in `leaderboard_entries` in the same transaction, and a SQL backfill covers earlier attempts. Unit tests cover discovery filters; E2E covers public publishing, search, the share page and leaderboard updates after retakes.
 
 ---
 
-## Phase 6 — Leaderboards & recommendations
+## Phase 6 — Recommendations & board polish
 
-- [ ] Per-test leaderboard: best attempt per user, duration tiebreak
-- [ ] Version-scoped boards
-- [ ] Global top scorers (XP from percentiles, min 3 tests)
-- [ ] Denormalised leaderboard updates on grading
+- [ ] Version-scoped leaderboards
+- [ ] Tests: ties, retakes, deleted tests
 - [ ] Similar-test recommendations (tag overlap + popularity decay)
 - [ ] Recommendation row on results and test pages
-- [ ] Tests: ties, retakes, deleted tests
+- [ ] Popularity and rating signals
 
-**Exit:** leaderboards are correct under ties and retakes; recommendations are relevant and fast.
+**Exit:** recommendations are relevant and fast; version-scoped boards are correct under ties and retakes. Global XP across public tests already ships in Phase 5.
 
 ---
 

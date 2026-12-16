@@ -1,0 +1,1 @@
+ALTER TABLE "tests" ADD COLUMN "rights_attested_at" timestamp with time zone;

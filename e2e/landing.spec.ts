@@ -6,7 +6,7 @@ test.describe("Landing page", () => {
 
     await expect(page.getByRole("heading", { level: 1 })).toContainText("Forge a timed mock test");
     await expect(page.getByRole("link", { name: /github/i }).first()).toBeVisible();
-    await expect(page.getByText("Phase 4 complete", { exact: false })).toBeVisible();
+    await expect(page.getByText("Phase 5 complete", { exact: false })).toBeVisible();
   });
 
   test("shows the roadmap phases", async ({ page }) => {
@@ -14,6 +14,33 @@ test.describe("Landing page", () => {
 
     await expect(page.getByRole("heading", { name: /built phase by phase/i })).toBeVisible();
     await expect(page.getByText("Vertical slice", { exact: false })).toBeVisible();
+  });
+});
+
+test.describe("Public community pages", () => {
+  test("discover and leaderboard render without an account", async ({ page }) => {
+    await page.goto("/discover", { waitUntil: "networkidle" });
+    await expect(page.getByRole("heading", { level: 1 })).toContainText("Find your next mock test");
+    await expect(page.getByTestId("discover-search")).toBeVisible();
+
+    await page.goto("/leaderboard", { waitUntil: "networkidle" });
+    await expect(page.getByRole("heading", { level: 1 })).toContainText(
+      "Ranked by percentile points",
+    );
+  });
+
+  test("exposes crawlable discovery routes", async ({ request }) => {
+    const robots = await request.get("/robots.txt");
+    expect(robots.ok()).toBeTruthy();
+    const robotsText = await robots.text();
+    expect(robotsText).toContain("Sitemap:");
+    expect(robotsText).toContain("/discover");
+
+    const sitemap = await request.get("/sitemap.xml");
+    expect(sitemap.ok()).toBeTruthy();
+    const sitemapText = await sitemap.text();
+    expect(sitemapText).toContain("/discover");
+    expect(sitemapText).toContain("/leaderboard");
   });
 });
 

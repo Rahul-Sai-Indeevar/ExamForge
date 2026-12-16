@@ -19,7 +19,7 @@ import {
 import type { ActionResult, EditorQuestion, EditorTestInput } from "@/lib/test-schema";
 import { createDefaultQuestion, newKey } from "@/lib/test-defaults";
 import { publishTestAction, saveDraftAction } from "@/lib/tests/actions";
-import { Badge, Field, Input, Select, statusTone, Textarea } from "@/components/ui/form";
+import { Badge, Checkbox, Field, Input, Select, statusTone, Textarea } from "@/components/ui/form";
 import { SettingsPanel } from "./settings-panel";
 import { QuestionEditor } from "./question-editor";
 
@@ -455,12 +455,13 @@ export function TestEditor({ testId, initial, meta }: TestEditorProps) {
               value.visibility === "private"
                 ? "Only you can open this test."
                 : value.visibility === "unlisted"
-                  ? "Anyone with the link can open it."
-                  : "Discoverable in the public library (Phase 5)."
+                  ? "Anyone with the link can open it, but it is not listed."
+                  : "Discoverable in the public library, with search and leaderboards."
             }
           >
             <Select
               id="test-visibility"
+              data-testid="test-visibility"
               value={value.visibility}
               onChange={(event) =>
                 updateTest({ visibility: event.target.value as EditorTestInput["visibility"] })
@@ -476,7 +477,7 @@ export function TestEditor({ testId, initial, meta }: TestEditorProps) {
             label="Tags"
             htmlFor="test-tags"
             className="sm:col-span-2"
-            hint="Comma separated, up to 10. Used by search and recommendations later."
+            hint="Comma separated, up to 10. Used by library search and recommendations."
           >
             <Input
               id="test-tags"
@@ -485,6 +486,18 @@ export function TestEditor({ testId, initial, meta }: TestEditorProps) {
               placeholder="kinematics, rotational motion, class 12"
             />
           </Field>
+
+          {value.visibility !== "private" ? (
+            <div className="sm:col-span-2">
+              <Checkbox
+                label="I have the right to share this content"
+                description="Required for unlisted and public tests. Only publish papers you created or are allowed to distribute."
+                checked={value.rightsAttested}
+                data-testid="rights-attested"
+                onChange={(event) => updateTest({ rightsAttested: event.target.checked })}
+              />
+            </div>
+          ) : null}
         </div>
       </section>
 
@@ -643,6 +656,12 @@ export function TestEditor({ testId, initial, meta }: TestEditorProps) {
                 their own version.
               </p>
             ) : null}
+            {value.visibility !== "private" && !value.rightsAttested ? (
+              <p className="mt-2 text-xs text-red-300">
+                Close this dialog and confirm the content-rights checkbox before publishing a public
+                or unlisted test.
+              </p>
+            ) : null}
             <div className="mt-5 flex justify-end gap-2">
               <button
                 type="button"
@@ -654,7 +673,9 @@ export function TestEditor({ testId, initial, meta }: TestEditorProps) {
               <button
                 type="button"
                 onClick={() => save(true)}
-                disabled={busy !== null}
+                disabled={
+                  busy !== null || (value.visibility !== "private" && !value.rightsAttested)
+                }
                 data-testid="confirm-publish"
                 className="inline-flex items-center gap-2 rounded-lg bg-emerald-400 px-4 py-2 text-sm font-semibold text-emerald-950 transition hover:bg-emerald-300 disabled:opacity-50"
               >

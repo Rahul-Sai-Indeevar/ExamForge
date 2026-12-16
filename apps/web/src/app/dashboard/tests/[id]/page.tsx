@@ -13,7 +13,9 @@ import {
   Play,
   Send,
   Trash2,
+  Trophy,
 } from "lucide-react";
+import { ShareLinkButton } from "@/components/share-link-button";
 import { Badge, statusTone } from "@/components/ui/form";
 import { ConfirmSubmit } from "@/components/confirm-submit";
 import { DEFAULT_TEST_SETTINGS } from "@examforge/core";
@@ -72,6 +74,9 @@ export default async function TestDetailPage({
   );
   const liveSettings = { ...DEFAULT_TEST_SETTINGS, ...(data.published?.settings ?? {}) };
   const error = query.error ? errorMessages[query.error] : null;
+  const appUrl = (process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000").replace(/\/$/, "");
+  const shareUrl = `${appUrl}/t/${data.test.slug}`;
+  const shareable = data.test.visibility !== "private" && data.test.rightsAttestedAt !== null;
 
   return (
     <div className="space-y-6">
@@ -136,13 +141,25 @@ export default async function TestDetailPage({
             ) : null}
 
             {data.published ? (
-              <Link
-                href={`/t/${data.test.slug}`}
-                target="_blank"
-                className="inline-flex h-10 items-center gap-2 rounded-lg border border-white/15 px-3 text-sm text-slate-200 transition hover:border-white/30 hover:bg-white/5"
-              >
-                <ExternalLink className="size-4" /> View
-              </Link>
+              <>
+                <Link
+                  href={`/t/${data.test.slug}`}
+                  target="_blank"
+                  className="inline-flex h-10 items-center gap-2 rounded-lg border border-white/15 px-3 text-sm text-slate-200 transition hover:border-white/30 hover:bg-white/5"
+                >
+                  <ExternalLink className="size-4" /> View
+                </Link>
+                {shareable ? <ShareLinkButton url={shareUrl} /> : null}
+                {shareable ? (
+                  <Link
+                    href={`/t/${data.test.slug}/leaderboard`}
+                    target="_blank"
+                    className="inline-flex h-10 items-center gap-2 rounded-lg border border-amber-400/25 bg-amber-400/10 px-3 text-sm text-amber-200 transition hover:bg-amber-400/15"
+                  >
+                    <Trophy className="size-4" /> Leaderboard
+                  </Link>
+                ) : null}
+              </>
             ) : null}
           </div>
         </div>

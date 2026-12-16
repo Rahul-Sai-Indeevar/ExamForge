@@ -70,8 +70,8 @@ const phases = [
   { n: "2", name: "Vertical slice", status: "done" },
   { n: "3", name: "Exam engine", status: "done" },
   { n: "4", name: "History", status: "done" },
-  { n: "5", name: "Public library", status: "next" },
-  { n: "6", name: "Leaderboards", status: "queued" },
+  { n: "5", name: "Public library", status: "done" },
+  { n: "6", name: "Recommendations", status: "next" },
   { n: "7", name: "Handwriting", status: "queued" },
   { n: "8", name: "AI generation", status: "queued" },
   { n: "9", name: "Launch", status: "queued" },
@@ -92,7 +92,13 @@ export default function HomePage() {
             <span className="text-[15px]">ExamForge</span>
           </Link>
 
-          <div className="hidden items-center gap-7 text-sm text-slate-400 md:flex">
+          <div className="hidden items-center gap-6 text-sm text-slate-400 md:flex">
+            <Link href="/discover" className="transition hover:text-white">
+              Discover
+            </Link>
+            <Link href="/leaderboard" className="transition hover:text-white">
+              Leaderboard
+            </Link>
             <a href="#features" className="transition hover:text-white">
               Features
             </a>
@@ -136,7 +142,7 @@ export default function HomePage() {
           <div>
             <span className="inline-flex items-center gap-2 rounded-full border border-emerald-400/25 bg-emerald-400/10 px-3 py-1 text-xs font-medium text-emerald-300">
               <CheckCircle2 className="size-3.5" aria-hidden />
-              Phase 4 complete · history and improvement live
+              Phase 5 complete · public library and leaderboards live
             </span>
 
             <h1 className="mt-6 text-4xl font-semibold tracking-tight text-balance sm:text-5xl lg:text-[56px] lg:leading-[1.05]">
@@ -152,13 +158,13 @@ export default function HomePage() {
             </p>
 
             <div className="mt-9 flex flex-wrap items-center gap-3">
-              <a
-                href="#roadmap"
+              <Link
+                href="/discover"
                 className="inline-flex items-center gap-2 rounded-lg bg-emerald-400 px-5 py-3 text-sm font-semibold text-emerald-950 transition hover:bg-emerald-300"
               >
-                See what is shipping
+                Browse public tests
                 <ArrowRight className="size-4" aria-hidden />
-              </a>
+              </Link>
               <a
                 href={`${repoUrl}#readme`}
                 target="_blank"
@@ -171,7 +177,7 @@ export default function HomePage() {
 
             <dl className="mt-12 grid grid-cols-2 gap-x-8 gap-y-6 sm:grid-cols-4">
               {[
-                ["Phase", "4 / 10"],
+                ["Phase", "5 / 10"],
                 ["Infra cost", "$0"],
                 ["First slice", "~3 wk"],
                 ["Core tests", "unit + e2e"],

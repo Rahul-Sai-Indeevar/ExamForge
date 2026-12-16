@@ -420,6 +420,7 @@ export async function getTakePageData(
   const isOwner = userId !== null && test.ownerId === userId;
   if (test.status !== "published" && !isOwner) return null;
   if (test.visibility === "private" && !isOwner) return null;
+  if (!isOwner && test.rightsAttestedAt === null) return null;
 
   const version = await getLatestPublishedVersion(test.id);
   if (!version) return null;

@@ -35,6 +35,7 @@ import { Badge, type BadgeTone } from "@/components/ui/form";
 import { startAttemptAction } from "@/lib/attempts/actions";
 import { requireUser } from "@/lib/auth";
 import { formatDateTime, formatDuration, formatShortDate } from "@/lib/format";
+import { getTestLeaderboard } from "@/lib/leaderboards/queries";
 import {
   getAnswersForAttempt,
   getAttemptEvents,
@@ -170,6 +171,10 @@ export default async function ResultsPage({ params }: { params: Promise<{ id: st
     getAttemptEvents(id),
     listGradedAttemptSummariesForTest(user.id, attempt.testId),
   ]);
+  const testLeaderboard =
+    test && test.visibility !== "private" && test.rightsAttestedAt
+      ? await getTestLeaderboard(test.id, user.id, 1)
+      : null;
   const submitted: SubmittedAnswer[] = answerRows.map((row) => ({
     questionId: row.questionId,
     response: row.response,
@@ -343,6 +348,17 @@ export default async function ResultsPage({ params }: { params: Promise<{ id: st
                 className="inline-flex h-10 items-center gap-2 rounded-lg border border-white/15 px-3 text-sm text-slate-200 transition hover:border-white/30 hover:bg-white/5"
               >
                 Test page
+              </Link>
+            ) : null}
+            {test && testLeaderboard ? (
+              <Link
+                href={`/t/${test.slug}/leaderboard`}
+                className="inline-flex h-10 items-center gap-2 rounded-lg border border-amber-400/25 bg-amber-400/10 px-3 text-sm text-amber-200 transition hover:bg-amber-400/15"
+              >
+                <Trophy className="size-4" />
+                {testLeaderboard.currentEntry
+                  ? `Leaderboard #${testLeaderboard.currentEntry.rank}`
+                  : "Leaderboard"}
               </Link>
             ) : null}
           </div>

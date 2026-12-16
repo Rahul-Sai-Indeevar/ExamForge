@@ -14,7 +14,15 @@ import {
 import { and, count, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 import { redirect } from "next/navigation";
 import { z } from "zod";
-import { answers, attemptEvents, attempts, getDb, tests } from "@examforge/db";
+import {
+  answers,
+  attemptEvents,
+  attempts,
+  getDb,
+  leaderboardEntries,
+  profiles,
+  tests,
+} from "@examforge/db";
 import { requireUser } from "@/lib/auth";
 import { normaliseResponse } from "@/lib/attempts/normalise";
 import {
@@ -401,6 +409,60 @@ export async function submitAttemptAction(attemptId: string): Promise<void> {
         updatedAt: submittedAt,
       })
       .where(eq(attempts.id, attemptId));
+
+    const betterAttempt = sql`(
+      excluded.best_percentage > ${leaderboardEntries}.best_percentage
+      or (
+        excluded.best_percentage = ${leaderboardEntries}.best_percentage
+        and excluded.duration_seconds < ${leaderboardEntries}.duration_seconds
+      )
+      or (
+        excluded.best_percentage = ${leaderboardEntries}.best_percentage
+        and excluded.duration_seconds = ${leaderboardEntries}.duration_seconds
+        and excluded.achieved_at < ${leaderboardEntries}.achieved_at
+      )
+    )`;
+
+    await tx.execute(sql`
+      insert into ${leaderboardEntries} (
+        test_id,
+        user_id,
+        attempt_id,
+        best_score,
+        best_percentage,
+        duration_seconds,
+        attempt_count,
+        achieved_at,
+        updated_at
+      )
+      values (
+        ${attempt.testId},
+        ${user.id},
+        ${attemptId},
+        ${graded.totalMarks},
+        ${graded.percentage},
+        ${durationSeconds},
+        1,
+        ${submittedAt.toISOString()}::timestamptz,
+        ${submittedAt.toISOString()}::timestamptz
+      )
+      on conflict (test_id, user_id) do update set
+        attempt_count = ${leaderboardEntries}.attempt_count + 1,
+        attempt_id = case when ${betterAttempt} then excluded.attempt_id else ${leaderboardEntries}.attempt_id end,
+        best_score = case when ${betterAttempt} then excluded.best_score else ${leaderboardEntries}.best_score end,
+        best_percentage = case when ${betterAttempt} then excluded.best_percentage else ${leaderboardEntries}.best_percentage end,
+        duration_seconds = case when ${betterAttempt} then excluded.duration_seconds else ${leaderboardEntries}.duration_seconds end,
+        achieved_at = case when ${betterAttempt} then excluded.achieved_at else ${leaderboardEntries}.achieved_at end,
+        updated_at = excluded.updated_at
+    `);
+
+    await tx
+      .update(profiles)
+      .set({
+        testsTaken: sql`${profiles.testsTaken} + 1`,
+        updatedAt: submittedAt,
+      })
+      .where(eq(profiles.id, user.id));
   });
 
   redirect(`/attempts/${attemptId}/results`);

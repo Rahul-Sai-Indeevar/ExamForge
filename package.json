@@ -27,7 +27,7 @@
     "verify:import": "node --env-file=.env scripts/verify-import.mjs",
     "db:generate": "npm run db:generate --workspace @examforge/db",
     "db:migrate": "npm run db:migrate --workspace @examforge/db",
-    "db:setup": "node --env-file=.env scripts/apply-sql.mjs packages/db/sql/auth-trigger.sql packages/db/sql/rls.sql packages/db/sql/storage.sql"
+    "db:setup": "node --env-file=.env scripts/apply-sql.mjs packages/db/sql/auth-trigger.sql packages/db/sql/rls.sql packages/db/sql/storage.sql packages/db/sql/phase5-discovery.sql"
   },
   "devDependencies": {
     "@playwright/test": "^1.66.0",

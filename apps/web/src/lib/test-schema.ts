@@ -74,6 +74,7 @@ export const editorTestSchema = z
     subject: trimString(60).optional().default(""),
     difficulty: z.enum(DIFFICULTIES),
     visibility: z.enum(VISIBILITIES),
+    rightsAttested: z.boolean().default(false),
     tags: z.array(trimString(40).min(1)).max(10).default([]),
     settings: editorSettingsSchema,
     sections: z.array(editorSectionSchema).min(1, "Add at least one section").max(20),

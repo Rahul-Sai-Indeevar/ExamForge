@@ -9,7 +9,7 @@ test.describe("Phase 2: paper to score", () => {
   test.skip(!canRun, "Supabase service credentials are required for the authenticated E2E test.");
 
   test("create, publish, attempt, review, retake and compare a test", async ({ page }) => {
-    test.setTimeout(240_000);
+    test.setTimeout(300_000);
 
     const stamp = Date.now().toString().slice(-10);
     const email = `phase2-${stamp}@examforge.test`;
@@ -39,8 +39,26 @@ test.describe("Phase 2: paper to score", () => {
       throw new Error(`Could not create E2E user: ${JSON.stringify(body).slice(0, 200)}`);
     }
     const userId = body.id;
+    let reporterId: string | undefined;
 
     try {
+      const reporterEmail = `phase5-reporter-${stamp}@examforge.test`;
+      const reporterCreated = await fetch(`${projectUrl}/auth/v1/admin/users`, {
+        method: "POST",
+        headers: adminHeaders,
+        body: JSON.stringify({
+          email: reporterEmail,
+          password,
+          email_confirm: true,
+          user_metadata: { username: `reporter${stamp}`, display_name: "Phase 5 Reporter" },
+        }),
+      });
+      const reporterBody = (await reporterCreated.json()) as { id?: string };
+      if (!reporterCreated.ok || !reporterBody.id) {
+        throw new Error("Could not create the E2E reporter user.");
+      }
+      reporterId = reporterBody.id;
+
       await page.goto("/login", { waitUntil: "networkidle" });
       await page.getByLabel("Email").fill(email);
       await page.getByLabel("Password").fill(password);
@@ -52,6 +70,10 @@ test.describe("Phase 2: paper to score", () => {
       await page.waitForURL(/\/dashboard\/tests\/[0-9a-f-]+\/edit/);
 
       await page.getByTestId("test-title").fill(title);
+      await page.getByLabel("Exam type").fill("CBSE");
+      await page.getByLabel("Subject").fill("Physics");
+      await page.getByTestId("test-visibility").selectOption("public");
+      await page.getByTestId("rights-attested").check();
       await page.getByTestId("question-prompt-0").fill("What is the SI unit of force?");
       const firstOptions = ["Joule", "Newton", "Watt", "Pascal"];
       for (let index = 0; index < firstOptions.length; index += 1) {
@@ -181,6 +203,25 @@ test.describe("Phase 2: paper to score", () => {
       await expect(page.getByTestId("results-trend").locator("circle")).toHaveCount(2);
       await expect(page.getByTestId("weak-topics")).toContainText("No weak topics");
 
+      // The public library, share page and leaderboard use the same graded attempts.
+      await page.goto(`/discover?q=${stamp}`, { waitUntil: "networkidle" });
+      await expect(page.getByTestId("public-test-card")).toHaveCount(1);
+      await expect(page.getByTestId("public-test-card")).toContainText(title);
+      await page.getByRole("link", { name: title, exact: true }).click();
+      await page.waitForURL(/\/t\/[^/]+$/, { timeout: 15_000 });
+      const testPath = new URL(page.url()).pathname;
+      const ogImage = await page.request.get(
+        `${new URL(page.url()).origin}${testPath}/opengraph-image`,
+      );
+      expect(ogImage.ok()).toBeTruthy();
+      expect(ogImage.headers()["content-type"]).toContain("image/png");
+      await expect(page.getByTestId("test-leaderboard-teaser")).toContainText("Phase 2 Probe");
+      await expect(page.getByTestId("test-leaderboard-teaser")).toContainText("100%");
+      await page.getByRole("link", { name: /Full leaderboard/ }).click();
+      await page.waitForURL(/\/t\/[^/]+\/leaderboard$/, { timeout: 15_000 });
+      await expect(page.getByTestId("test-leaderboard")).toContainText("Phase 2 Probe");
+      await expect(page.getByTestId("test-leaderboard")).toContainText("100%");
+
       await page.goto("/dashboard/attempts", { waitUntil: "networkidle" });
       await expect(page.getByRole("link", { name: title }).first()).toBeVisible();
       await page.locator('select[name="test"]').selectOption({ label: title });
@@ -197,11 +238,31 @@ test.describe("Phase 2: paper to score", () => {
       await page.getByTestId("apply-attempt-filters").click();
       await page.waitForURL(/status=in_progress/, { timeout: 15_000 });
       await expect(page.getByText("No attempts match these filters")).toBeVisible();
+
+      // A signed-in non-owner can report public content.
+      await page.context().clearCookies();
+      await page.goto("/login", { waitUntil: "networkidle" });
+      await page.getByLabel("Email").fill(reporterEmail);
+      await page.getByLabel("Password").fill(password);
+      await page.getByRole("button", { name: "Log in" }).click();
+      await page.waitForURL("**/dashboard");
+      await page.goto(testPath, { waitUntil: "networkidle" });
+      await page.locator("summary").filter({ hasText: "Report test" }).click();
+      await page.getByLabel("Details").fill("Copyright review requested by the E2E test.");
+      await page.getByRole("button", { name: "Submit report" }).click();
+      await page.waitForURL(/reported=1/, { timeout: 15_000 });
+      await expect(page.getByTestId("report-submitted")).toBeVisible();
     } finally {
       await fetch(`${projectUrl}/auth/v1/admin/users/${userId}`, {
         method: "DELETE",
         headers: adminHeaders,
       }).catch(() => {});
+      if (reporterId) {
+        await fetch(`${projectUrl}/auth/v1/admin/users/${reporterId}`, {
+          method: "DELETE",
+          headers: adminHeaders,
+        }).catch(() => {});
+      }
     }
   });
 });

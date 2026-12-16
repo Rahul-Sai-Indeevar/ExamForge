@@ -122,6 +122,7 @@ export const tests = pgTable(
       .$type<TestSettings>()
       .notNull()
       .default(sql`'{}'::jsonb`),
+    rightsAttestedAt: timestamp("rights_attested_at", { withTimezone: true }),
     publishedAt: timestamp("published_at", { withTimezone: true }),
     deletedAt: timestamp("deleted_at", { withTimezone: true }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),

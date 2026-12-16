@@ -10,6 +10,8 @@ const mobileLinks = [
   { label: "Tests", href: "/dashboard/tests" },
   { label: "Import", href: "/dashboard/import" },
   { label: "Attempts", href: "/dashboard/attempts" },
+  { label: "Discover", href: "/discover" },
+  { label: "Leaderboard", href: "/leaderboard" },
 ];
 
 export default async function DashboardLayout({ children }: { children: React.ReactNode }) {
