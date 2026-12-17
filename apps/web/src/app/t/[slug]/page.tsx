@@ -15,7 +15,9 @@ import {
   Users,
 } from "lucide-react";
 import { PublicHeader } from "@/components/public-header";
+import { SimilarTests } from "@/components/recommendations/similar-tests";
 import { ShareLinkButton } from "@/components/share-link-button";
+import { TestRating } from "@/components/test-rating";
 import { Badge } from "@/components/ui/form";
 import { startAttemptAction } from "@/lib/attempts/actions";
 import { getCurrentUser } from "@/lib/auth";
@@ -25,6 +27,8 @@ import { getSharedTestMetadata } from "@/lib/discovery/queries";
 import { formatDuration, formatMinutes } from "@/lib/format";
 import { getTestCommunityStats, getTestLeaderboard } from "@/lib/leaderboards/queries";
 import { getProfile } from "@/lib/queries";
+import { getTestRatingSummary } from "@/lib/ratings/queries";
+import { getSimilarTestsForTest } from "@/lib/recommendations/queries";
 import { getTakePageData } from "@/lib/tests/queries";
 
 export const dynamic = "force-dynamic";
@@ -113,10 +117,16 @@ export default async function TakeTestPage({
   const appUrl = (process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000").replace(/\/$/, "");
   const shareUrl = `${appUrl}${nextPath}`;
 
-  const [owner, community, leaderboard] = await Promise.all([
+  const [owner, community, leaderboard, rating, similarTests] = await Promise.all([
     getProfile(data.test.ownerId),
     getTestCommunityStats(data.test.id),
-    getTestLeaderboard(data.test.id, user?.id ?? null, 5),
+    getTestLeaderboard(data.test.id, data.version.id, user?.id ?? null, 5),
+    getTestRatingSummary(data.test.id, user?.id ?? null),
+    getSimilarTestsForTest({
+      test: data.test,
+      userId: user?.id ?? null,
+      limit: 3,
+    }),
   ]);
 
   return (
@@ -127,6 +137,7 @@ export default async function TakeTestPage({
         <div className="flex flex-wrap items-center gap-2">
           <Badge tone="emerald">Published</Badge>
           <Badge tone="neutral">{data.test.visibility}</Badge>
+          <Badge tone="neutral">Version {data.version.version}</Badge>
           {data.test.difficulty ? <Badge tone="amber">{data.test.difficulty}</Badge> : null}
           {data.attemptsUsed > 0 && data.bestPercentage !== null ? (
             <Badge tone="amber">Your best: {data.bestPercentage}%</Badge>
@@ -177,6 +188,14 @@ export default async function TakeTestPage({
             {error}
           </div>
         ) : null}
+
+        <TestRating
+          testId={data.test.id}
+          summary={rating}
+          canRate={Boolean(user) && !isOwner}
+          signedIn={Boolean(user)}
+          loginHref={`/login?next=${encodeURIComponent(nextPath)}`}
+        />
 
         <div className="mt-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
           <Info
@@ -332,11 +351,11 @@ export default async function TakeTestPage({
                 <Trophy className="size-4 text-amber-300" /> Top scores
               </h2>
               <p className="mt-1 text-xs text-slate-500">
-                Best attempt per user. Faster time breaks a tie.
+                Version {data.version.version} · best attempt per user. Faster time breaks a tie.
               </p>
             </div>
             <Link
-              href={`/t/${slug}/leaderboard`}
+              href={`/t/${slug}/leaderboard?version=${data.version.version}`}
               className="inline-flex items-center gap-1 text-xs font-medium text-emerald-300 transition hover:text-emerald-200"
             >
               Full leaderboard <ArrowRight className="size-3.5" />
@@ -382,6 +401,15 @@ export default async function TakeTestPage({
             </ol>
           )}
         </section>
+
+        <div className="mt-4">
+          <SimilarTests
+            tests={similarTests}
+            seedTitle={data.test.title}
+            heading="Similar public tests"
+            context="browsing"
+          />
+        </div>
       </main>
     </div>
   );

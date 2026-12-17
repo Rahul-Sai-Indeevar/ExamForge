@@ -3,6 +3,7 @@ import "server-only";
 import { DEFAULT_TEST_SETTINGS, type TestSettings } from "@examforge/core";
 import { and, count, eq, inArray, isNotNull, isNull, sql } from "drizzle-orm";
 import { attempts, getDb, profiles, questions, testVersions, tests } from "@examforge/db";
+import { getRatingSummariesForTests } from "@/lib/ratings/queries";
 import {
   durationMatchesBucket,
   questionCountMatchesBucket,
@@ -30,6 +31,8 @@ export interface PublicTestCard {
   attemptCount: number;
   participantCount: number;
   relevance: number;
+  ratingAverage: number | null;
+  ratingCount: number;
 }
 
 export interface PublicTestSearchResult {
@@ -144,7 +147,7 @@ export async function searchPublicTests(filters: DiscoverFilters): Promise<Publi
 
   const versionIds = Array.from(latestVersionByTest.values()).map((version) => version.id);
 
-  const [questionCounts, attemptStats] = await Promise.all([
+  const [questionCounts, attemptStats, ratings] = await Promise.all([
     versionIds.length > 0
       ? db
           .select({ versionId: questions.versionId, value: count() })
@@ -163,6 +166,7 @@ export async function searchPublicTests(filters: DiscoverFilters): Promise<Publi
         and(inArray(attempts.testId, testIds), inArray(attempts.status, ["graded", "submitted"])),
       )
       .groupBy(attempts.testId),
+    getRatingSummariesForTests(testIds),
   ]);
 
   const questionCountByVersion = new Map(
@@ -175,6 +179,7 @@ export async function searchPublicTests(filters: DiscoverFilters): Promise<Publi
       const version = latestVersionByTest.get(row.id);
       const settings = { ...DEFAULT_TEST_SETTINGS, ...(version?.settings ?? row.settings) };
       const attemptStat = attemptsByTest.get(row.id);
+      const rating = ratings.get(row.id);
 
       return {
         ...row,
@@ -183,6 +188,8 @@ export async function searchPublicTests(filters: DiscoverFilters): Promise<Publi
         questionCount: version ? (questionCountByVersion.get(version.id) ?? 0) : 0,
         attemptCount: attemptStat?.value ?? 0,
         participantCount: Number(attemptStat?.participants ?? 0),
+        ratingAverage: rating?.average ?? null,
+        ratingCount: rating?.count ?? 0,
       } satisfies PublicTestCard;
     })
     .filter(

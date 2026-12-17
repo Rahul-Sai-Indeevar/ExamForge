@@ -9,6 +9,7 @@ import { getCurrentUser } from "@/lib/auth";
 import { getSharedTestMetadata } from "@/lib/discovery/queries";
 import { formatDuration, formatShortDate } from "@/lib/format";
 import { getTestCommunityStats, getTestLeaderboard } from "@/lib/leaderboards/queries";
+import { listPublishedTestVersions } from "@/lib/tests/queries";
 
 export const dynamic = "force-dynamic";
 
@@ -28,10 +29,12 @@ export async function generateMetadata({
 
 export default async function TestLeaderboardPage({
   params,
+  searchParams,
 }: {
   params: Promise<{ slug: string }>;
+  searchParams: Promise<{ version?: string }>;
 }) {
-  const { slug } = await params;
+  const [{ slug }, query] = await Promise.all([params, searchParams]);
   const [test, user] = await Promise.all([getSharedTestMetadata(slug), getCurrentUser()]);
 
   if (!test || test.status !== "published") notFound();
@@ -40,8 +43,16 @@ export default async function TestLeaderboardPage({
   if (test.visibility === "private" && !isOwner) notFound();
   if (!test.rightsAttestedAt && !isOwner) notFound();
 
+  const versions = await listPublishedTestVersions(test.id);
+  if (versions.length === 0) notFound();
+
+  const requestedVersion = Number.parseInt(query.version ?? "", 10);
+  const activeVersion =
+    versions.find((version) => version.version === requestedVersion) ?? versions[0]!;
+  const latestVersion = versions[0]!;
+
   const [leaderboard, community] = await Promise.all([
-    getTestLeaderboard(test.id, user?.id ?? null, 50),
+    getTestLeaderboard(test.id, activeVersion.id, user?.id ?? null, 50),
     getTestCommunityStats(test.id),
   ]);
   const appUrl = (process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000").replace(/\/$/, "");
@@ -81,12 +92,48 @@ export default async function TestLeaderboardPage({
           </div>
         </div>
 
-        <div className="mt-5 flex flex-wrap gap-2">
+        <div className="mt-5 flex flex-wrap items-center gap-2" data-testid="leaderboard-version">
           <Badge tone="amber">{leaderboard.total} ranked</Badge>
           <Badge>{community.attemptCount} attempts</Badge>
           <Badge>{community.participantCount} participants</Badge>
+          <Badge tone="neutral">Version {activeVersion.version}</Badge>
           <Badge tone="neutral">Best attempt per user</Badge>
         </div>
+
+        {versions.length > 1 ? (
+          <form method="get" className="mt-3 flex flex-wrap items-end gap-2">
+            <label className="block space-y-1">
+              <span className="block text-[10px] font-medium tracking-wide text-slate-500 uppercase">
+                Leaderboard version
+              </span>
+              <select
+                name="version"
+                defaultValue={String(activeVersion.version)}
+                className="h-10 rounded-lg border border-white/10 bg-black/30 px-3 text-sm text-slate-100 outline-none focus:border-emerald-400/50"
+              >
+                {versions.map((version) => (
+                  <option key={version.id} value={version.version}>
+                    Version {version.version}
+                    {version.version === latestVersion.version ? " (current)" : ""}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <button
+              type="submit"
+              className="inline-flex h-10 items-center rounded-lg border border-white/15 px-4 text-sm text-slate-200 transition hover:border-white/30 hover:bg-white/5"
+            >
+              View board
+            </button>
+          </form>
+        ) : null}
+
+        {activeVersion.version !== latestVersion.version ? (
+          <div className="mt-3 rounded-xl border border-amber-400/20 bg-amber-400/[0.04] px-4 py-3 text-xs text-amber-200">
+            You are viewing the archived board for version {activeVersion.version}. The current
+            version is {latestVersion.version}.
+          </div>
+        ) : null}
 
         <div
           className="card-surface mt-4 overflow-hidden rounded-xl"
@@ -97,7 +144,7 @@ export default async function TestLeaderboardPage({
               <Medal className="size-4 text-amber-300" /> Rankings
             </h2>
             <span className="inline-flex items-center gap-1 text-xs text-slate-500">
-              <Users className="size-3.5" /> Top 50
+              <Users className="size-3.5" /> Top 50 · version {activeVersion.version}
             </span>
           </div>
 
@@ -194,8 +241,8 @@ export default async function TestLeaderboardPage({
         ) : null}
 
         <p className="mt-4 text-xs text-slate-500">
-          Only the best graded attempt per student counts. A faster total time breaks a percentage
-          tie, followed by the earlier achievement.
+          Only the best graded attempt per student on version {activeVersion.version} counts. A
+          faster total time breaks a percentage tie, followed by the earlier achievement.
         </p>
       </main>
     </div>

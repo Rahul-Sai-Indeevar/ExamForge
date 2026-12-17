@@ -4,9 +4,9 @@
 
 Upload a PDF of questions and answers → review the parsed questions → publish a timed exam → attempt it anytime → get an automatic score with a full marks breakdown → retake it and see how much you improved → share it publicly, climb the leaderboard, and discover similar tests.
 
-> Status: **Phase 5.5 — Advanced analytics** complete · Next: **Phase 6 recommendations**
+> Status: **Phase 6 — Recommendations & board polish** complete · Next: **Phase 7 robust ingestion**
 >
-> Working today: manual test builder, typed-PDF import for MCQ and fill-in-the-blank papers (Gemini + heuristic fallback), Review Studio, immutable publish, timed attempts with autosave/resume, section timers and JEE-style review controls, advisory integrity signals, instant scoring, answer review, filtered attempt history, previous/best comparisons, weak-topic detection, score trend charts, section/difficulty/topic bar charts, time donuts, strong/weak section plots, profile analytics with filters and activity heatmaps, public/unlisted/private tests, full-text search with typo tolerance, URL-synced filters, share pages with OpenGraph metadata, sitemap/robots, content-rights attestation, reporting, and per-test plus global leaderboards.
+> Working today: manual test builder, typed-PDF import for MCQ and fill-in-the-blank papers (Gemini + heuristic fallback), Review Studio, immutable publish, timed attempts with autosave/resume, section timers and JEE-style review controls, advisory integrity signals, instant scoring, answer review, filtered attempt history, previous/best comparisons, weak-topic detection, score trend charts, section/difficulty/topic bar charts, time donuts, strong/weak section plots, profile analytics with filters and activity heatmaps, public/unlisted/private tests, full-text search with typo tolerance, URL-synced filters, share pages with OpenGraph metadata, sitemap/robots, content-rights attestation, reporting, community ratings, version-scoped per-test plus global leaderboards, and similar-test recommendations on results and public test pages.
 
 ---
 
@@ -62,7 +62,7 @@ The three layers of the product have very different risk profiles:
 
 ## 2. Product scope
 
-### Delivered (Phases 0–5.5)
+### Delivered (Phases 0–6)
 
 - Email/password sign-in (Google OAuth before public launch).
 - Create a test manually **or** import a digital (text-layer) PDF.
@@ -74,14 +74,16 @@ The three layers of the product have very different risk profiles:
 - Profile analytics at `/dashboard/analytics`: aggregate filters, favourite section/topic and most-attempted test, difficulty and topic heatmaps, weekday/time activity heatmap and score trend.
 - Private, unlisted and public visibility with shareable slugs, SEO metadata, OpenGraph images, sitemap and robots rules.
 - Search (Postgres full-text + trigram) and filters: exam type, subject, difficulty, duration, language, tags and question count, with sort, pagination and URL-synced state.
-- Per-test leaderboard (best attempt per user, shorter time as tiebreak) and a global board (XP from percentile points, minimum three public tests).
+- Version-scoped per-test leaderboards (best attempt per user per version, shorter time as tiebreak, shared exact ties) and a global board (XP from percentile points across each student's best result per public test, minimum three public tests).
+- Similar-test recommendations using tag/subject/exam overlap, time-decayed popularity, freshness and Bayesian-smoothed ratings, shown on results and public test pages.
+- Signed-in 1–5 community ratings and popularity signals on public cards, test pages and recommendation cards.
 - Report flow and a required content-rights attestation for unlisted and public tests.
 
-### Next (Phase 6)
+### Next (Phase 7)
 
-- Similar-test recommendations based on tag/topic overlap and popularity decay.
-- Version-scoped leaderboards and tie/retake/deleted-test hardening.
-- Recommendation rows on results and public test pages.
+- Scanned PDFs (OCR), handwritten papers (vision transcription) and two-column reading order.
+- Table-aware extraction and embedded image/diagram handling as a dedicated ingestion workstream.
+- Answer-key detection improvements, second-model verification and confidence gating before publish.
 
 ### v1.0 (Phases 7–9)
 
@@ -219,7 +221,8 @@ All identifiers are UUIDs. Two rules make history trustworthy:
 | `attempt_events` | Integrity + lifecycle log | `type`, `payload`, `created_at` |
 | `tags` / `test_tags` | Normalised topics for filters and recommendations | `slug`, `kind` |
 | `parse_jobs` | Upload → parse pipeline state | `status`, `stage`, `progress`, `extracted`, `error` |
-| `leaderboard_entries` | Denormalised best attempt per user/test | `best_score`, `best_percentage`, `duration_seconds` |
+| `leaderboard_entries` | Denormalised best attempt per user/test version | `test_id`, `version_id`, `user_id`, `best_score`, `best_percentage`, `duration_seconds` |
+| `test_ratings` | Signed-in community rating for a test | `test_id`, `user_id`, `rating` (1–5) |
 | `reports` | Content reports / takedowns | `reason`, `status` |
 | `rate_limits` | Free-tier-friendly throttling | `key`, `window_start`, `count` |
 
@@ -351,16 +354,18 @@ awarded = correct ? marks : attempted ? -negativeMarks : 0
 
 ### Leaderboards
 
-- **Per test:** best attempt per user, tiebreak by shorter duration, then earlier achievement. The current implementation ranks a test across its published versions; version-scoped boards are tracked for Phase 6.
-- **Global:** XP is the sum of percentile points across a student's best attempt on each public test, with a minimum of 3 public tests to qualify. Private and unlisted tests do not count.
-- Grading upserts the denormalised `leaderboard_entries` row in the same transaction, incrementing the attempt count and replacing the best only when the score is higher or the time is faster. `packages/db/sql/phase5-discovery.sql` backfills older graded attempts.
-- Results pages link directly to the test leaderboard and show the current rank when available.
+- **Per test, per version:** `leaderboard_entries` is keyed by `(test_id, version_id, user_id)`. Each immutable test version has its own board, and the public leaderboard page defaults to the latest published version with a version selector for older boards.
+- **Ordering:** higher percentage first, shorter duration breaks a percentage tie, then earlier achievement. Exact ties share a rank and the next competitor skips the used positions. Deleted tests are excluded from boards, and the grading transaction upserts the best attempt per version.
+- **Retakes:** a retake increments that version's attempt count and replaces the stored best only when the new result is better under the same ordering. The migration and `packages/db/sql/phase5-discovery.sql` backfill older graded attempts from immutable attempt rows.
+- **Global:** XP is the sum of percentile points across a student's best result on each public test, deduplicated across versions, with a minimum of 3 public tests to qualify. Private, unlisted and deleted tests do not count.
+- Results pages link directly to the attempt's version board and show the current rank when available. Public test pages show the latest version board.
 
-### Recommendations
+### Ratings and recommendations
 
-- **v1 (Phase 6):** content-based scoring — tag/topic overlap with attempted tests, same exam type/course, popularity with time decay.
+- **Ratings:** signed-in non-owners can save a 1–5 rating per test in `test_ratings`; owners cannot rate their own test. Public cards, test pages and recommendation cards show the average and count.
+- **v1 recommender:** pure scoring in `packages/core` combines Jaccard tag overlap (40), same subject (20), same exam type (14), difficulty/language context, time-decayed popularity (up to 10), freshness (up to 6) and Bayesian-smoothed ratings (up to 8). Attempted tests and the current test are excluded.
+- Recommendations appear under the results page, under the public test page ("Related to …") and are computed from a capped candidate pool so page loads stay fast.
 - **v2:** embeddings (`pgvector`) of title + topics + sample questions for semantic similarity; collaborative signals once there is traffic.
-- Recommendations appear under the results page and on the test detail page ("Because you attempted …").
 
 ---
 
@@ -377,7 +382,7 @@ Estimates assume **one developer, ~15–20 h/week**, including tests but excludi
 | 4 | **History & improvement** | Attempt list, retake comparison, deltas, trend charts, weak topics | "You improved +12 marks; weak in Organic Chemistry" | 1 wk | Complete |
 | 5 | **Public library & leaderboards** | Visibility, slugs, SEO pages, OG images, FTS + trigram search, filters, sort, pagination, reporting, rights attestation, per-test and global boards | Search + filters return correct, shareable results; grading updates leaderboards | 1.5 wk | Complete |
 | 5.5 | **Advanced analytics** | Section/difficulty/topic bars, time donuts, score-vs-accuracy plots, strong/weak signals, filtered profile analytics, favourite topics/sections, activity and topic-difficulty heatmaps | Results and profile explain where marks and time went, and what to practise next | 3–4 d | Complete |
-| 6 | **Recommendations & board polish** | Version-scoped boards, tie/retake/deleted-test hardening, similar tests on results and test pages | Boards correct under ties and retakes; recommendations are relevant and fast | 1 wk | Planned |
+| 6 | **Recommendations & board polish** | Version-scoped boards, tie/retake/deleted-test hardening, ratings, similar tests on results and test pages | Boards correct under ties and retakes; recommendations are relevant and fast | 1 wk | Complete |
 | 7 | **Robust ingestion** | Scans, handwriting via vision model, two-column/table and image/diagram extraction, verification pass, confidence gating, image crops, eval harness | ≥ 90% answer-key accuracy on typed, ≥ 75% on handwritten; edit rate tracked | 2–3 wk | Planned |
 | 8 | **AI test generation** | Topic → generated test with key + explanations, same review flow | "Generate 20 MCQs on photosynthesis, 30 min" works | 1 wk | Planned |
 | 9 | **Launch hardening** | e2e, load test, rate limits, moderation, a11y, PWA, analytics, privacy notice | Beta checklist signed off | 2 wk | Planned |
@@ -386,7 +391,7 @@ Estimates assume **one developer, ~15–20 h/week**, including tests but excludi
 
 - **M1 — end of Phase 2 (~3 weeks):** demoable "PDF → timed exam → score". The go/no-go moment.
 - **M2 — end of Phase 4 (~5–6 weeks):** private product: create, take, retake, track improvement.
-- **M3 — end of Phase 5.5:** public library, search, share pages, leaderboards and advanced personal analytics live. Phase 6 adds recommendations and version-scoped board hardening.
+- **M3 — end of Phase 6:** public library, search, share pages, version-scoped leaderboards, ratings, recommendations and advanced personal analytics live.
 - **M4 — end of Phase 9 (~14–16 weeks):** v1.0: handwriting, AI generation, hardened.
 
 Phase 2 shipped in this order:
@@ -434,6 +439,14 @@ Phase 5.5 shipped in this order:
 3. Results-page advanced breakdown with strong/weak section signals and separate section/difficulty charts.
 4. `/dashboard/analytics` with test/time-range filters, KPI cards, favourite section/topic, most-attempted test, activity and topic-difficulty heatmaps and a score trend.
 5. Unit tests for advanced aggregation, profile analytics, empty profiles and analytics filter parsing; E2E assertions for results charts and the filtered profile analytics page.
+
+Phase 6 shipped in this order:
+
+1. Pure leaderboard ordering helpers and tests for ties, faster-time tiebreaks, earlier achievement, retakes and shared exact ranks.
+2. Version-scoped `leaderboard_entries` with a data-safe migration and backfill, updated grading upsert, version selector on `/t/[slug]/leaderboard`, and deleted-test filtering. Global XP deduplicates each student's best version per public test.
+3. Pure recommendation scoring with tag/subject/exam overlap, time-decayed popularity, freshness and Bayesian-smoothed ratings, plus unit tests.
+4. Signed-in 1–5 test ratings, rating averages on public cards and test pages, and an owner/non-owner rating flow.
+5. Similar-test recommendation rows on results and public test pages, plus E2E coverage for recommendations, ratings and second-version leaderboards.
 
 ---
 
@@ -537,7 +550,7 @@ npm run db:generate
 npm run db:migrate
 ```
 
-Row Level Security policies live in `packages/db/sql/rls.sql` because they are table- and role-level concerns that Drizzle doesn't model. They are applied with `npm run db:setup`, together with `packages/db/sql/auth-trigger.sql` (profile creation + cascade) and `packages/db/sql/phase5-discovery.sql` (trigram extension, search/trigram indexes and leaderboard backfill). All files are idempotent and must be re-checked whenever a table gains a new access path.
+Row Level Security policies live in `packages/db/sql/rls.sql` because they are table- and role-level concerns that Drizzle doesn't model. They are applied with `npm run db:setup`, together with `packages/db/sql/auth-trigger.sql` (profile creation + cascade) and `packages/db/sql/phase5-discovery.sql` (trigram extension, search/trigram indexes and idempotent version-scoped leaderboard backfill). All files are idempotent and must be re-checked whenever a table gains a new access path. The Phase 6 migration `0003_shallow_roxanne_simpson.sql` rebuilds the board by `(test_id, version_id, user_id)` and adds `test_ratings`; `rls.sql` includes a self-write/read policy for ratings.
 
 **Data access model:** Supabase's "Grant API access to new tables automatically" is intentionally **disabled**. The browser never queries tables through PostgREST; the Next.js server reads and writes through Drizzle (server-scoped queries) and uses Supabase only for Auth and private object storage. RLS policies are still applied as defense-in-depth in case grants are added later. Question rows with answer keys are therefore never client-readable. `/api/import` uses the service role to store the PDF, then Drizzle for every row write.
 
@@ -545,9 +558,9 @@ Row Level Security policies live in `packages/db/sql/rls.sql` because they are t
 
 ## 16. Quality gates
 
-- **Unit tests (Vitest):** scoring, negative marking, multi-select partial credit, numeric tolerance, breakdown aggregation, parser heuristics including fill-in-the-blank papers, section windows and deadline boundaries, editor validation, answer normalisation, improvement/regression deltas, per-topic comparisons, weak-topic detection, advanced section/difficulty/profile analytics, activity and topic-difficulty heatmap aggregation, analytics filter parsing, discovery filter parsing and duration/question-count buckets.
+- **Unit tests (Vitest):** scoring, negative marking, multi-select partial credit, numeric tolerance, breakdown aggregation, parser heuristics including fill-in-the-blank papers, section windows and deadline boundaries, editor validation, answer normalisation, improvement/regression deltas, per-topic comparisons, weak-topic detection, advanced section/difficulty/profile analytics, activity and topic-difficulty heatmap aggregation, analytics filter parsing, discovery filter parsing and duration/question-count buckets, leaderboard tie/retake ordering and recommendation scoring/exclusions/smoothed ratings.
 - **Integration:** RLS policies (a user must not read another user's private test or answers), plus `verify:auth` and `verify:import` scripts that create and clean up temporary users, storage objects and rows. `verify:import` imports both an MCQ paper and a fill-in-the-blank paper, and accepts the heuristic fallback when Gemini is temporarily unavailable.
-- **E2E (Playwright):** landing/auth pages, public discovery/leaderboard rendering, and the critical path `create → publish → attempt → retake → compare → analytics → publish publicly → discover → leaderboard`. It covers the submit lock overlay and frozen timer, JEE review controls, mark persistence, comparison deltas, results section/difficulty charts, filtered profile analytics, history filters, public search, dynamic OG images, leaderboard updates after grading and a non-owner report submission. The typed-PDF import path has a dedicated browser script.
+- **E2E (Playwright):** landing/auth pages, public discovery/leaderboard rendering, and the critical path `create → publish → attempt → retake → compare → analytics → publish publicly → discover → leaderboard`. It covers the submit lock overlay and frozen timer, JEE review controls, mark persistence, comparison deltas, results section/difficulty charts, filtered profile analytics, history filters, similar-test recommendations, community ratings, version-scoped leaderboards after a second publish, public search, dynamic OG images, leaderboard updates after grading and a non-owner report submission. The typed-PDF import path has a dedicated browser script.
 - **Parser eval job:** golden corpus metrics (F1, answer-key accuracy, edit rate) tracked per prompt/model change (Phase 7).
 - **CI:** `typecheck → lint → test → build` on every push and PR.
 
@@ -596,12 +609,16 @@ No feature is "done" without at least one automated test on its core rule.
 | 2026-12-15 | **Review marks are client-side only** | "Mark for Review" is a navigation aid persisted per attempt in `localStorage`; it never changes grading state |
 | 2026-12-16 | **Public and unlisted tests require content-rights attestation** | Prevents publishing redistributed papers without an explicit declaration; private tests stay friction-free |
 | 2026-12-16 | **Search uses a Postgres expression index plus trigram indexes** | Keeps discovery fast and typo-tolerant without adding a search service; `phase5-discovery.sql` is idempotent |
-| 2026-12-16 | **Leaderboards are test-level for now** | Best attempt per user is correct across retakes; version-scoped boards need a version key and land with Phase 6 hardening |
-| 2026-12-16 | **Global XP is computed from percentile points on public tests** | Prevents private-test farming and requires at least 3 public tests; the board is read dynamically from denormalised rows |
+| 2026-12-16 | **Leaderboards started test-level in Phase 5** | Best attempt per user was correct across retakes; Phase 6 replaces the key with `(test_id, version_id, user_id)` because published versions are immutable |
+| 2026-12-16 | **Global XP is computed from percentile points on public tests** | Prevents private-test farming and requires at least 3 public tests; the board is read dynamically from denormalised rows and deduplicates each student's best version per test |
 | 2026-12-16 | **Leaderboard upserts happen in the grading transaction** | A submitted attempt and its best-score entry cannot diverge if the request is interrupted |
 | 2026-12-16 | **Advanced analytics are pure core aggregation plus server-rendered charts** | Results and profile views stay consistent, testable and dependency-free; no chart bundle is shipped to the browser |
 | 2026-12-16 | **Profile analytics re-grade the latest 200 snapshots and group sections/topics by title** | Keeps one page load inexpensive and lets repeated section/topic names aggregate across tests; immutable snapshots keep the maths reproducible |
 | 2026-12-16 | **Profile activity heatmaps use UTC** | Server rendering is deterministic without storing a per-user timezone; the UI labels the UTC basis explicitly |
+| 2026-12-17 | **Leaderboard rows are keyed by test version** | Published versions are immutable, so each version gets an independent board; global XP takes the best version per public test and deleted tests are filtered |
+| 2026-12-17 | **Exact leaderboard ties share a rank** | Percentage, duration and achievement timestamp are compared in that order; exact ties use competition ranks and the next position is skipped |
+| 2026-12-17 | **Ratings are one 1–5 row per signed-in user/test** | `test_ratings` supports rating signals without a separate review system; owners cannot rate their own test and RLS restricts writes |
+| 2026-12-17 | **Recommendations are deterministic content scoring in `packages/core`** | Tag overlap dominates, with subject/exam context, time-decayed popularity, freshness and Bayesian-smoothed ratings; pure functions keep ranking testable and the candidate pool capped |
 
 ---
 

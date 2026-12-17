@@ -69,6 +69,36 @@ export async function getLatestPublishedVersion(testId: string): Promise<Version
   return row ?? null;
 }
 
+export async function getVersionById(versionId: string): Promise<VersionRow | null> {
+  const db = getDb();
+  const [row] = await db.select().from(testVersions).where(eq(testVersions.id, versionId)).limit(1);
+
+  return row ?? null;
+}
+
+export interface PublishedVersionSummary {
+  id: string;
+  version: number;
+  title: string;
+  publishedAt: Date | null;
+}
+
+export async function listPublishedTestVersions(
+  testId: string,
+): Promise<PublishedVersionSummary[]> {
+  const db = getDb();
+  return db
+    .select({
+      id: testVersions.id,
+      version: testVersions.version,
+      title: testVersions.title,
+      publishedAt: testVersions.publishedAt,
+    })
+    .from(testVersions)
+    .where(and(eq(testVersions.testId, testId), isNotNull(testVersions.publishedAt)))
+    .orderBy(desc(testVersions.version));
+}
+
 export interface VersionContent {
   sections: SectionRow[];
   questions: QuestionRow[];

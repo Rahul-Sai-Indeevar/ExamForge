@@ -7,6 +7,7 @@ import {
   FileText,
   Search,
   SlidersHorizontal,
+  Star,
   Trophy,
   Users,
 } from "lucide-react";
@@ -304,9 +305,17 @@ export default async function DiscoverPage({
                 </div>
 
                 <div className="mt-3 flex items-center justify-between border-t border-white/6 pt-3">
-                  <span className="inline-flex items-center gap-1 text-xs text-slate-500">
-                    <Users className="size-3.5" aria-hidden />
-                    {test.participantCount} participant{test.participantCount === 1 ? "" : "s"}
+                  <span className="inline-flex items-center gap-2 text-xs text-slate-500">
+                    <span className="inline-flex items-center gap-1">
+                      <Users className="size-3.5" aria-hidden />
+                      {test.participantCount} participant{test.participantCount === 1 ? "" : "s"}
+                    </span>
+                    {test.ratingAverage !== null ? (
+                      <span className="inline-flex items-center gap-1 text-amber-200/80">
+                        <Star className="size-3 fill-amber-300 text-amber-300" aria-hidden />
+                        {test.ratingAverage.toFixed(1)} ({test.ratingCount})
+                      </span>
+                    ) : null}
                   </span>
                   <Link
                     href={`/t/${test.slug}`}

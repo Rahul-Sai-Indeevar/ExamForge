@@ -10,6 +10,7 @@ import type {
 import { sql } from "drizzle-orm";
 import {
   boolean,
+  check,
   doublePrecision,
   index,
   integer,
@@ -341,6 +342,9 @@ export const leaderboardEntries = pgTable(
     testId: uuid("test_id")
       .notNull()
       .references(() => tests.id, { onDelete: "cascade" }),
+    versionId: uuid("version_id")
+      .notNull()
+      .references(() => testVersions.id, { onDelete: "cascade" }),
     userId: uuid("user_id")
       .notNull()
       .references(() => profiles.id, { onDelete: "cascade" }),
@@ -353,8 +357,38 @@ export const leaderboardEntries = pgTable(
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (table) => [
-    uniqueIndex("leaderboard_test_user_key").on(table.testId, table.userId),
-    index("leaderboard_ranking_idx").on(table.testId, table.bestPercentage, table.durationSeconds),
+    uniqueIndex("leaderboard_test_version_user_key").on(
+      table.testId,
+      table.versionId,
+      table.userId,
+    ),
+    index("leaderboard_ranking_idx").on(
+      table.testId,
+      table.versionId,
+      table.bestPercentage,
+      table.durationSeconds,
+    ),
+  ],
+);
+
+export const testRatings = pgTable(
+  "test_ratings",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    testId: uuid("test_id")
+      .notNull()
+      .references(() => tests.id, { onDelete: "cascade" }),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => profiles.id, { onDelete: "cascade" }),
+    rating: integer("rating").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    uniqueIndex("test_ratings_test_user_key").on(table.testId, table.userId),
+    index("test_ratings_test_idx").on(table.testId),
+    check("test_ratings_rating_check", sql`${table.rating} between 1 and 5`),
   ],
 );
 

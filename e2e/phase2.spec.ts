@@ -16,6 +16,7 @@ test.describe("Phase 2: paper to score", () => {
     const username = `phase2${stamp}`;
     const password = "Phase2Probe123!";
     const title = `E2E Physics ${stamp}`;
+    const similarTitle = `Similar Physics ${stamp.slice(-4)}`;
 
     const adminHeaders = {
       apikey: secretKey!,
@@ -104,6 +105,32 @@ test.describe("Phase 2: paper to score", () => {
         page.getByText("Published. Your test is live and ready for attempts."),
       ).toBeVisible();
 
+      // A second public test gives the recommender a relevant candidate.
+      await page.goto("/dashboard/tests", { waitUntil: "networkidle" });
+      await page.getByTestId("new-test").click();
+      await page.waitForURL(/\/dashboard\/tests\/[0-9a-f-]+\/edit/);
+      await page.getByTestId("test-title").fill(similarTitle);
+      await page.getByLabel("Exam type").fill("CBSE");
+      await page.getByLabel("Subject").fill("Physics");
+      await page.getByTestId("test-visibility").selectOption("public");
+      await page.getByTestId("rights-attested").check();
+      await page.getByTestId("question-prompt-0").fill("Which quantity is a vector?");
+      const similarOptions = ["Speed", "Velocity", "Distance", "Time"];
+      for (let index = 0; index < similarOptions.length; index += 1) {
+        await page.getByTestId(`option-0-${index}`).fill(similarOptions[index]!);
+      }
+      await page.getByTestId("correct-0-1").check();
+      await page.getByTestId("save-draft").click();
+      await expect(page.getByText(/Saved at/)).toBeVisible({ timeout: 15_000 });
+      await page.getByTestId("publish-test").click();
+      await page.getByTestId("confirm-publish").click();
+      await page.waitForURL(/\/dashboard\/tests\/[0-9a-f-]+\?published=1/, {
+        timeout: 30_000,
+      });
+
+      await page.goto("/dashboard/tests", { waitUntil: "networkidle" });
+      await page.getByRole("link", { name: title, exact: true }).click();
+      await page.waitForURL(/\/dashboard\/tests\/[0-9a-f-]+$/, { timeout: 15_000 });
       await page.getByTestId("start-attempt").click();
       await page.waitForURL(/\/attempts\/[0-9a-f-]+/, { timeout: 30_000 });
 
@@ -185,6 +212,7 @@ test.describe("Phase 2: paper to score", () => {
       await expect(page.getByTestId("section-strength-plot")).toBeVisible();
       await expect(page.getByTestId("difficulty-performance")).toBeVisible();
       await expect(page.getByTestId("difficulty-time-pie")).toBeVisible();
+      await expect(page.getByTestId("similar-tests")).toContainText(similarTitle);
 
       // Retake and answer both correctly, submitting immediately so the last pending
       // debounced answer has to be flushed before grading.
@@ -223,10 +251,13 @@ test.describe("Phase 2: paper to score", () => {
       );
       expect(ogImage.ok()).toBeTruthy();
       expect(ogImage.headers()["content-type"]).toContain("image/png");
+      await expect(page.getByTestId("test-rating")).toContainText("owner cannot rate");
+      await expect(page.getByTestId("similar-tests")).toContainText(similarTitle);
       await expect(page.getByTestId("test-leaderboard-teaser")).toContainText("Phase 2 Probe");
       await expect(page.getByTestId("test-leaderboard-teaser")).toContainText("100%");
       await page.getByRole("link", { name: /Full leaderboard/ }).click();
-      await page.waitForURL(/\/t\/[^/]+\/leaderboard$/, { timeout: 15_000 });
+      await page.waitForURL(/\/t\/[^/]+\/leaderboard\?version=1$/, { timeout: 15_000 });
+      await expect(page.getByTestId("leaderboard-version")).toContainText("Version 1");
       await expect(page.getByTestId("test-leaderboard")).toContainText("Phase 2 Probe");
       await expect(page.getByTestId("test-leaderboard")).toContainText("100%");
 
@@ -267,7 +298,32 @@ test.describe("Phase 2: paper to score", () => {
       await expect(page.getByTestId("analytics-scope")).toContainText(title);
       await expect(page.getByTestId("profile-difficulty-bars")).toBeVisible();
 
-      // A signed-in non-owner can report public content.
+      // Publishing a new version creates a separate board; version 1 stays archived.
+      await page.goto("/dashboard/tests", { waitUntil: "networkidle" });
+      await page.getByRole("link", { name: title, exact: true }).click();
+      await page.waitForURL(/\/dashboard\/tests\/[0-9a-f-]+$/, { timeout: 15_000 });
+      await page.getByRole("button", { name: "New version" }).click();
+      await page.waitForURL(/\/dashboard\/tests\/[0-9a-f-]+\/edit/, { timeout: 15_000 });
+      await page.getByTestId("save-draft").click();
+      await expect(page.getByText(/Saved at/)).toBeVisible({ timeout: 15_000 });
+      await page.getByTestId("publish-test").click();
+      await page.getByTestId("confirm-publish").click();
+      await page.waitForURL(/\/dashboard\/tests\/[0-9a-f-]+\?published=1/, {
+        timeout: 30_000,
+      });
+
+      await page.goto(`${testPath}/leaderboard`, { waitUntil: "networkidle" });
+      await expect(page.getByTestId("leaderboard-version")).toContainText("Version 2");
+      await expect(page.getByTestId("test-leaderboard")).toContainText("No scores yet");
+      await page.locator('select[name="version"]').selectOption("1");
+      await page.getByRole("button", { name: "View board" }).click();
+      await page.waitForURL(/\/leaderboard\?version=1$/, { timeout: 15_000 });
+      await expect(page.getByTestId("leaderboard-version")).toContainText("Version 1");
+      await expect(page.getByTestId("test-leaderboard")).toContainText("Phase 2 Probe");
+      await expect(page.getByTestId("test-leaderboard")).toContainText("100%");
+      await expect(page.getByText(/viewing the archived board for version 1/i)).toBeVisible();
+
+      // A signed-in non-owner can rate and report public content.
       await page.context().clearCookies();
       await page.goto("/login", { waitUntil: "networkidle" });
       await page.getByLabel("Email").fill(reporterEmail);
@@ -275,11 +331,36 @@ test.describe("Phase 2: paper to score", () => {
       await page.getByRole("button", { name: "Log in" }).click();
       await page.waitForURL("**/dashboard");
       await page.goto(testPath, { waitUntil: "networkidle" });
+      await expect(page.getByTestId("test-rating")).toContainText("No ratings yet");
+      await page.getByTestId("rating-star-5").click();
+      await page.getByTestId("save-rating").click();
+      await expect(page.getByTestId("rating-saved")).toBeVisible({ timeout: 15_000 });
+      await expect(page.getByTestId("test-rating")).toContainText("5.0/5");
+      await expect(page.getByTestId("test-rating")).toContainText("1 rating");
       await page.locator("summary").filter({ hasText: "Report test" }).click();
       await page.getByLabel("Details").fill("Copyright review requested by the E2E test.");
       await page.getByRole("button", { name: "Submit report" }).click();
       await page.waitForURL(/reported=1/, { timeout: 15_000 });
-      await expect(page.getByTestId("report-submitted")).toBeVisible();
+      await expect(page.getByTestId("report-submitted")).toBeVisible({ timeout: 15_000 });
+
+      // Deleting the owner's test closes the public page and every version board.
+      await page.context().clearCookies();
+      await page.goto("/login", { waitUntil: "networkidle" });
+      await page.getByLabel("Email").fill(email);
+      await page.getByLabel("Password").fill(password);
+      await page.getByRole("button", { name: "Log in" }).click();
+      await page.waitForURL("**/dashboard");
+      await page.goto("/dashboard/tests", { waitUntil: "networkidle" });
+      await page.getByRole("link", { name: title, exact: true }).click();
+      await page.waitForURL(/\/dashboard\/tests\/[0-9a-f-]+$/, { timeout: 15_000 });
+      page.once("dialog", (dialog) => dialog.accept());
+      await page.getByRole("button", { name: "Delete test" }).click();
+      await page.waitForURL("**/dashboard/tests", { timeout: 15_000 });
+
+      await page.goto(testPath, { waitUntil: "networkidle" });
+      await expect(page.getByRole("heading", { name: "404", level: 1 })).toBeVisible();
+      await page.goto(`${testPath}/leaderboard?version=1`, { waitUntil: "networkidle" });
+      await expect(page.getByRole("heading", { name: "404", level: 1 })).toBeVisible();
     } finally {
       await fetch(`${projectUrl}/auth/v1/admin/users/${userId}`, {
         method: "DELETE",

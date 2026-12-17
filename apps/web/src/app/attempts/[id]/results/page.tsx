@@ -32,16 +32,19 @@ import {
 } from "@examforge/core";
 import { AttemptAnalytics } from "@/components/analytics/attempt-analytics";
 import { ScoreTrendChart } from "@/components/attempts/score-trend-chart";
+import { SimilarTests } from "@/components/recommendations/similar-tests";
 import { Badge, type BadgeTone } from "@/components/ui/form";
 import { startAttemptAction } from "@/lib/attempts/actions";
 import { requireUser } from "@/lib/auth";
 import { formatDateTime, formatDuration, formatShortDate } from "@/lib/format";
 import { getTestLeaderboard } from "@/lib/leaderboards/queries";
+import { getSimilarTestsForTest } from "@/lib/recommendations/queries";
 import {
   getAnswersForAttempt,
   getAttemptEvents,
   getAttemptForUser,
   getTestById,
+  getVersionById,
   listGradedAttemptSummariesForTest,
   type AttemptSummary,
 } from "@/lib/tests/queries";
@@ -166,16 +169,19 @@ export default async function ResultsPage({ params }: { params: Promise<{ id: st
     );
   }
 
-  const [test, answerRows, attemptEventRows, gradedSummaries] = await Promise.all([
+  const [test, answerRows, attemptEventRows, gradedSummaries, attemptVersion] = await Promise.all([
     getTestById(attempt.testId),
     getAnswersForAttempt(id),
     getAttemptEvents(id),
     listGradedAttemptSummariesForTest(user.id, attempt.testId),
+    getVersionById(attempt.versionId),
   ]);
-  const testLeaderboard =
+  const [testLeaderboard, similarTests] = await Promise.all([
     test && test.visibility !== "private" && test.rightsAttestedAt
-      ? await getTestLeaderboard(test.id, user.id, 1)
-      : null;
+      ? getTestLeaderboard(test.id, attempt.versionId, user.id, 1)
+      : Promise.resolve(null),
+    test ? getSimilarTestsForTest({ test, userId: user.id, limit: 3 }) : Promise.resolve([]),
+  ]);
   const submitted: SubmittedAnswer[] = answerRows.map((row) => ({
     questionId: row.questionId,
     response: row.response,
@@ -314,6 +320,9 @@ export default async function ResultsPage({ params }: { params: Promise<{ id: st
               <Badge tone={attempt.status === "graded" ? "emerald" : "neutral"}>
                 {attempt.status}
               </Badge>
+              {attemptVersion ? (
+                <Badge tone="neutral">Version {attemptVersion.version}</Badge>
+              ) : null}
               {passed ? (
                 <Badge tone="emerald">Passed</Badge>
               ) : (
@@ -352,7 +361,11 @@ export default async function ResultsPage({ params }: { params: Promise<{ id: st
             ) : null}
             {test && testLeaderboard ? (
               <Link
-                href={`/t/${test.slug}/leaderboard`}
+                href={
+                  attemptVersion
+                    ? `/t/${test.slug}/leaderboard?version=${attemptVersion.version}`
+                    : `/t/${test.slug}/leaderboard`
+                }
                 className="inline-flex h-10 items-center gap-2 rounded-lg border border-amber-400/25 bg-amber-400/10 px-3 text-sm text-amber-200 transition hover:bg-amber-400/15"
               >
                 <Trophy className="size-4" />
@@ -489,6 +502,8 @@ export default async function ResultsPage({ params }: { params: Promise<{ id: st
           durationSeconds={attempt.durationSeconds}
           testTitle={snapshot.title}
         />
+
+        <SimilarTests tests={similarTests} seedTitle={snapshot.title} />
 
         {graded.byTopic.length + graded.byType.length > 0 ? (
           <section className="grid gap-3 lg:grid-cols-2">

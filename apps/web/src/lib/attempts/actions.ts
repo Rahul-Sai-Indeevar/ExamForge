@@ -426,6 +426,7 @@ export async function submitAttemptAction(attemptId: string): Promise<void> {
     await tx.execute(sql`
       insert into ${leaderboardEntries} (
         test_id,
+        version_id,
         user_id,
         attempt_id,
         best_score,
@@ -437,6 +438,7 @@ export async function submitAttemptAction(attemptId: string): Promise<void> {
       )
       values (
         ${attempt.testId},
+        ${attempt.versionId},
         ${user.id},
         ${attemptId},
         ${graded.totalMarks},
@@ -446,7 +448,7 @@ export async function submitAttemptAction(attemptId: string): Promise<void> {
         ${submittedAt.toISOString()}::timestamptz,
         ${submittedAt.toISOString()}::timestamptz
       )
-      on conflict (test_id, user_id) do update set
+      on conflict (test_id, version_id, user_id) do update set
         attempt_count = ${leaderboardEntries}.attempt_count + 1,
         attempt_id = case when ${betterAttempt} then excluded.attempt_id else ${leaderboardEntries}.attempt_id end,
         best_score = case when ${betterAttempt} then excluded.best_score else ${leaderboardEntries}.best_score end,

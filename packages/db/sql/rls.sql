@@ -24,6 +24,7 @@ alter table public.tags enable row level security;
 alter table public.test_tags enable row level security;
 alter table public.parse_jobs enable row level security;
 alter table public.leaderboard_entries enable row level security;
+alter table public.test_ratings enable row level security;
 alter table public.reports enable row level security;
 alter table public.rate_limits enable row level security;
 
@@ -38,7 +39,7 @@ begin
       and tablename in (
         'profiles', 'tests', 'test_versions', 'sections', 'questions', 'attempts',
         'answers', 'attempt_events', 'tags', 'test_tags', 'parse_jobs',
-        'leaderboard_entries', 'reports', 'rate_limits'
+        'leaderboard_entries', 'test_ratings', 'reports', 'rate_limits'
       )
   loop
     execute format('drop policy if exists %I on public.%I', existing.policyname, existing.tablename);
@@ -185,6 +186,13 @@ create policy "parse_jobs_owner_all" on public.parse_jobs
 -- Leaderboards are public read; writes happen with the service role.
 create policy "leaderboard_public_read" on public.leaderboard_entries
   for select using (true);
+
+-- Ratings are public read; a signed-in user can only change their own row.
+create policy "test_ratings_public_read" on public.test_ratings
+  for select using (true);
+
+create policy "test_ratings_self_write" on public.test_ratings
+  for all using (auth.uid() = user_id) with check (auth.uid() = user_id);
 
 -- Reports --------------------------------------------------------------------
 create policy "reports_self_insert" on public.reports

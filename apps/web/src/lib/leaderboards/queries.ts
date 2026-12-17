@@ -1,5 +1,6 @@
 import "server-only";
 
+import { rankLeaderboard } from "@examforge/core";
 import { and, asc, count, desc, eq, inArray, isNotNull, isNull, sql } from "drizzle-orm";
 import { attempts, getDb, leaderboardEntries, profiles, tests } from "@examforge/db";
 
@@ -26,6 +27,7 @@ const LEADERBOARD_SCAN_LIMIT = 500;
 
 export async function getTestLeaderboard(
   testId: string,
+  versionId: string,
   currentUserId: string | null,
   limit = 50,
 ): Promise<TestLeaderboard> {
@@ -43,7 +45,14 @@ export async function getTestLeaderboard(
     })
     .from(leaderboardEntries)
     .innerJoin(profiles, eq(profiles.id, leaderboardEntries.userId))
-    .where(eq(leaderboardEntries.testId, testId))
+    .innerJoin(tests, eq(tests.id, leaderboardEntries.testId))
+    .where(
+      and(
+        eq(leaderboardEntries.testId, testId),
+        eq(leaderboardEntries.versionId, versionId),
+        isNull(tests.deletedAt),
+      ),
+    )
     .orderBy(
       desc(leaderboardEntries.bestPercentage),
       asc(leaderboardEntries.durationSeconds),
@@ -51,9 +60,8 @@ export async function getTestLeaderboard(
     )
     .limit(LEADERBOARD_SCAN_LIMIT);
 
-  const ranked = rows.map((row, index) => ({
+  const ranked = rankLeaderboard(rows).map((row) => ({
     ...row,
-    rank: index + 1,
     isCurrentUser: currentUserId !== null && row.userId === currentUserId,
   }));
 
@@ -112,23 +120,45 @@ export async function getGlobalLeaderboard(
     tests_count: number;
     avg_percentage: number;
   }>(sql`
-    with public_best as (
+    with public_entries as (
       select
         le.user_id,
         le.test_id,
         le.best_percentage,
         le.duration_seconds,
-        le.achieved_at,
-        percent_rank() over (
-          partition by le.test_id
-          order by le.best_percentage desc, le.duration_seconds asc, le.achieved_at asc
-        ) as percentile_rank
+        le.achieved_at
       from public.leaderboard_entries le
       join public.tests t on t.id = le.test_id
       where t.visibility = 'public'
         and t.status = 'published'
         and t.deleted_at is null
         and t.rights_attested_at is not null
+    ),
+    test_best as (
+      select user_id, test_id, best_percentage, duration_seconds, achieved_at
+      from (
+        select
+          pe.*,
+          row_number() over (
+            partition by pe.user_id, pe.test_id
+            order by pe.best_percentage desc, pe.duration_seconds asc, pe.achieved_at asc
+          ) as version_rank
+        from public_entries pe
+      ) version_best
+      where version_rank = 1
+    ),
+    public_best as (
+      select
+        user_id,
+        test_id,
+        best_percentage,
+        duration_seconds,
+        achieved_at,
+        percent_rank() over (
+          partition by test_id
+          order by best_percentage desc, duration_seconds asc, achieved_at asc
+        ) as percentile_rank
+      from test_best
     ),
     stats as (
       select
@@ -144,7 +174,7 @@ export async function getGlobalLeaderboard(
         s.*,
         p.username,
         p.display_name,
-        row_number() over (
+        rank() over (
           order by s.xp desc, s.avg_percentage desc, s.tests_count desc, p.display_name asc
         ) as rank
       from stats s
@@ -153,7 +183,7 @@ export async function getGlobalLeaderboard(
     )
     select rank, user_id, username, display_name, xp, tests_count, avg_percentage
     from ranked
-    order by rank
+    order by rank, username asc
     limit ${limit}
   `);
 

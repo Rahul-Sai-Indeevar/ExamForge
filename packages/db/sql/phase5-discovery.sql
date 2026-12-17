@@ -33,21 +33,22 @@ create index if not exists tests_subject_trgm_idx
 create index if not exists tests_exam_type_trgm_idx
   on public.tests using gin (exam_type gin_trgm_ops);
 
--- Backfill the best attempt per user/test for attempts graded before the
--- leaderboard was wired into the submit transaction. New grades upsert into
--- this table atomically.
+-- Backfill the best attempt per user/test version for attempts graded before
+-- the leaderboard was wired into the submit transaction. New grades upsert
+-- into this table atomically.
 with best_attempts as (
   select
     a.test_id,
+    a.version_id,
     a.user_id,
     a.id,
     a.score,
     a.max_score,
     a.duration_seconds,
     coalesce(a.submitted_at, a.updated_at, a.started_at) as achieved_at,
-    count(*) over (partition by a.test_id, a.user_id) as attempt_count,
+    count(*) over (partition by a.test_id, a.version_id, a.user_id) as attempt_count,
     row_number() over (
-      partition by a.test_id, a.user_id
+      partition by a.test_id, a.version_id, a.user_id
       order by
         (a.score / nullif(a.max_score, 0)) desc nulls last,
         a.duration_seconds asc nulls last,
@@ -59,6 +60,7 @@ with best_attempts as (
 )
 insert into public.leaderboard_entries (
   test_id,
+  version_id,
   user_id,
   attempt_id,
   best_score,
@@ -70,6 +72,7 @@ insert into public.leaderboard_entries (
 )
 select
   test_id,
+  version_id,
   user_id,
   id,
   score,
@@ -80,4 +83,4 @@ select
   now()
 from best_attempts
 where ranking = 1
-on conflict (test_id, user_id) do nothing;
+on conflict (test_id, version_id, user_id) do nothing;

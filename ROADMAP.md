@@ -153,15 +153,17 @@ Legend: `[x]` done · `[~]` in progress · `[ ]` not started
 
 ---
 
-## Phase 6 — Recommendations & board polish
+## Phase 6 - Recommendations & board polish
 
-- [ ] Version-scoped leaderboards
-- [ ] Tests: ties, retakes, deleted tests
-- [ ] Similar-test recommendations (tag overlap + popularity decay)
-- [ ] Recommendation row on results and test pages
-- [ ] Popularity and rating signals
+- [x] Version-scoped leaderboards
+- [x] Tests: ties, retakes, deleted tests
+- [x] Similar-test recommendations (tag overlap + popularity decay)
+- [x] Recommendation row on results and test pages
+- [x] Popularity and rating signals
 
 **Exit:** recommendations are relevant and fast; version-scoped boards are correct under ties and retakes. Global XP across public tests already ships in Phase 5.
+
+**Phase 6 demo note:** each published test version now has its own leaderboard, with a version selector on `/t/[slug]/leaderboard` and links from results and test pages to the relevant version. Exact ties share a rank, faster times break percentage ties, retakes replace the best only when better, and deleted tests are excluded. Signed-in non-owners can rate tests from 1 to 5; rating averages appear on public cards, test pages and recommendation cards. Results and public test pages show similar public tests scored by pure functions in `packages/core` using tag overlap, subject/exam context, time-decayed popularity, freshness and Bayesian-smoothed ratings. Unit tests cover ranking and recommendation rules; E2E covers recommendations, ratings and a second-version board after publishing v2.
 
 ---
 
