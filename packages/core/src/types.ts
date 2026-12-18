@@ -183,6 +183,18 @@ export interface IngestionMetadata {
   verification?: VerificationSummary;
 }
 
+/** Provenance and request settings for a test generated from a topic prompt. */
+export interface AiGenerationMetadata {
+  provider: string;
+  model: string;
+  topics: string;
+  requestedDifficulty: "easy" | "medium" | "hard" | "mixed";
+  questionStyle: "mcq" | "mixed";
+  questionCount: number;
+  durationMinutes: number;
+  generatedAt: string;
+}
+
 /** Output of the PDF ingestion pipeline. */
 export interface ParsedQuestion {
   number: string;

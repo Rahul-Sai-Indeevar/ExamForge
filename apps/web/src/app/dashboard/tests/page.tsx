@@ -1,6 +1,16 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { ArrowRight, Clock, FileText, ListChecks, Plus, Trophy, Upload } from "lucide-react";
+import {
+  ArrowRight,
+  Clock,
+  FileText,
+  ListChecks,
+  Plus,
+  Sparkles,
+  Trophy,
+  Upload,
+} from "lucide-react";
+import { AiGeneratedBadge } from "@/components/ai-generated-badge";
 import { Badge, statusTone } from "@/components/ui/form";
 import { requireUser } from "@/lib/auth";
 import { formatDate, formatMinutes } from "@/lib/format";
@@ -26,15 +36,22 @@ export default async function TestsPage() {
             My tests
           </h1>
           <p className="mt-1 text-sm text-slate-400">
-            Build a test by hand or import a typed question-paper PDF.
+            Build a test by hand, import a question-paper PDF or generate one from a topic.
           </p>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <Link
             href="/dashboard/import"
             className="inline-flex h-10 items-center gap-2 rounded-lg border border-white/15 px-3 text-sm text-slate-200 transition hover:border-white/30 hover:bg-white/5"
           >
             <Upload className="size-4" /> Import PDF
+          </Link>
+          <Link
+            href="/dashboard/generate"
+            data-testid="generate-test-link"
+            className="inline-flex h-10 items-center gap-2 rounded-lg border border-violet-400/25 bg-violet-400/10 px-3 text-sm font-semibold text-violet-200 transition hover:bg-violet-400/15"
+          >
+            <Sparkles className="size-4" /> Generate with AI
           </Link>
           <form action={createTestAction}>
             <button
@@ -71,6 +88,12 @@ export default async function TestsPage() {
             >
               <Upload className="size-4" /> Upload a PDF
             </Link>
+            <Link
+              href="/dashboard/generate"
+              className="inline-flex h-10 items-center gap-2 rounded-lg border border-violet-400/25 bg-violet-400/10 px-4 text-sm font-semibold text-violet-200 transition hover:bg-violet-400/15"
+            >
+              <Sparkles className="size-4" /> Generate with AI
+            </Link>
           </div>
         </div>
       ) : (
@@ -95,6 +118,7 @@ export default async function TestsPage() {
                 </div>
                 <div className="flex shrink-0 flex-col items-end gap-1">
                   <Badge tone={statusTone(test.status)}>{test.status}</Badge>
+                  {test.aiGenerated ? <AiGeneratedBadge /> : null}
                   {test.hasDraft ? <Badge tone="amber">unpublished edits</Badge> : null}
                 </div>
               </div>

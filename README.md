@@ -2,11 +2,11 @@
 
 **Turn any question-paper PDF into a timed, auto-scored mock test.**
 
-Upload a PDF of questions and answers → review the parsed questions → publish a timed exam → attempt it anytime → get an automatic score with a full marks breakdown → retake it and see how much you improved → share it publicly, climb the leaderboard, and discover similar tests.
+Upload a PDF of questions and answers or describe a topic → review the questions → publish a timed exam → attempt it anytime → get an automatic score with a full marks breakdown → retake it and see how much you improved → share it publicly, climb the leaderboard, and discover similar tests.
 
-> Status: **Phase 7.5 — Ingestion latency & reliability** complete · Next: **Phase 8 AI test generation**
+> Status: **Phase 8 — AI test generation** complete · Next: **Phase 9 launch hardening**
 >
-> Working today: manual test builder, typed/scanned/handwritten PDF import (Gemini structuring and vision, optional OCRmyPDF + Tesseract adapter, heuristic fallback), two-column reading-order reflow, table and embedded-diagram extraction, improved answer-key and missing-key review flow, second-model verification, confidence gating before publish, durable parse-job queue with bounded inline import time budget, automatic async import handoff/status polling and authenticated worker tick, Review Studio, immutable publish, timed attempts with autosave/resume, section timers and JEE-style review controls, advisory integrity signals, instant scoring, answer review, filtered attempt history, previous/best comparisons, weak-topic detection, score trend charts, section/difficulty/topic bar charts, time donuts, strong/weak section plots, profile analytics with filters and activity heatmaps, public/unlisted/private tests, full-text search with typo tolerance, URL-synced filters, share pages with OpenGraph metadata, sitemap/robots, content-rights attestation, reporting, community ratings, version-scoped per-test plus global leaderboards, and similar-test recommendations on results and public test pages.
+> Working today: manual test builder, typed/scanned/handwritten PDF import (Gemini structuring and vision, optional OCRmyPDF + Tesseract adapter, heuristic fallback), two-column reading-order reflow, table and embedded-diagram extraction, improved answer-key and missing-key review flow, second-model verification, confidence gating before publish, durable parse-job queue with bounded inline import time budget, automatic async import handoff/status polling and authenticated worker tick, topic-to-test AI generation with difficulty/duration targets and per-user daily quotas, explicit AI-generated labelling and review, Review Studio, immutable publish, timed attempts with autosave/resume, section timers and JEE-style review controls, advisory integrity signals, instant scoring, answer review, filtered attempt history, previous/best comparisons, weak-topic detection, score trend charts, section/difficulty/topic bar charts, time donuts, strong/weak section plots, profile analytics with filters and activity heatmaps, public/unlisted/private tests, full-text search with typo tolerance, URL-synced filters, share pages with OpenGraph metadata, sitemap/robots, content-rights attestation, reporting, community ratings, version-scoped per-test plus global leaderboards, and similar-test recommendations on results and public test pages.
 
 ---
 
@@ -62,14 +62,16 @@ The three layers of the product have very different risk profiles:
 
 ## 2. Product scope
 
-### Delivered (Phases 0–7.5)
+### Delivered (Phases 0–8)
 
 - Email/password sign-in (Google OAuth before public launch).
-- Create a test manually **or** import a PDF: typed text-layer, scanned, handwritten or mixed.
+- Create a test manually, import a PDF (typed, scanned, handwritten or mixed) **or** generate one from a topic list with Gemini.
 - Two-column reading order, table-row preservation, embedded figure extraction into private storage, and optional OCRmyPDF + Tesseract OCR before vision fallback.
 - Second-model verification for vision imports, missing-answer review checklist, low-confidence publish gate and an authenticated DB-backed parse queue for retries.
 - Bounded inline time budget: fast text-layer PDFs open Review Studio immediately; scanned/handwritten or over-budget imports return a queued job id, show live progress/retry states and open Review Studio automatically when the worker finishes.
-- Review and fix parsed questions before publishing.
+- AI test generation at `/dashboard/generate`: topic list, question count, duration, difficulty and style produce a structured draft (questions, options, answer keys, explanations) that enters the same Review Studio approval flow.
+- Per-user daily AI generation quotas (atomic reservation with refund on failure) and an explicit AI-generated label on drafts, detail pages, public pages, discovery cards and recommendations.
+- Review and fix parsed or generated questions before publishing.
 - Timed attempts: countdown, autosave, resume after reload, server-enforced deadline.
 - Auto-scoring with negative marking, marks split by section / topic / difficulty / question type.
 - Attempt history, retake comparison, improvement and regression deltas, weak-topic detection.
@@ -82,15 +84,9 @@ The three layers of the product have very different risk profiles:
 - Signed-in 1–5 community ratings and popularity signals on public cards, test pages and recommendation cards.
 - Report flow and a required content-rights attestation for unlisted and public tests.
 
-### Next (Phase 8)
+### v1.0 (Phase 9)
 
-- AI test generation from a topic list with the same Review Studio approval flow.
-- Per-user generation quotas and clear AI-generated labelling.
-
-### v1.0 (Phases 8–9)
-
-- AI test generation from a topic list.
-- Launch hardening: e2e coverage, rate limits, accessibility, analytics, privacy notice.
+- Launch hardening: e2e coverage, load testing, broader rate limits, moderation, accessibility, analytics and privacy notice.
 - Page-region cropping of vector/scanned diagrams on top of the embedded-figure asset extraction already shipped in Phase 7.
 
 ### Explicitly out of scope for v1
@@ -119,7 +115,19 @@ The three layers of the product have very different risk profiles:
                               └───────────────────────────────┘
 ```
 
-**A user's first five minutes:** sign up → upload a paper → see questions extracted with confidence badges → fix two answers → publish → start the timer.
+**A user's first five minutes:** sign up → upload a paper or describe a topic to generate → see questions with badges and AI disclosure where applicable → fix two answers → publish → start the timer.
+
+### AI test generation flow
+
+`/dashboard/generate` collects a topic/chapter list, optional subject/exam level, question count (`5–30`), duration (`5–300` minutes), difficulty (`easy`, `medium`, `hard` or `mixed`), style (`mcq` or `mixed` types) and optional guidance. The server action:
+
+1. Validates the request with the shared Zod schema (`lib/generation/schema.ts`).
+2. Reserves one slot in the per-user UTC-day quota (default 5/day) atomically in `rate_limits` before spending Gemini quota.
+3. Makes one structured-output Gemini request using a response JSON schema, bounded by a configurable timeout (default 45 s, clamped 5–55 s) with one quick retry for transient capacity errors.
+4. Validates and normalises the response strictly: exact question count, four options for choice questions, resolvable answer keys, numeric answers, fixed true/false options, non-empty explanations, bounded lengths and one mark per question. Invalid or failed generations refund the daily slot and return a friendly error.
+5. Saves a private `review` draft with `ai_generated = true` and `ai_generation_meta` (provider, model, topics, requested difficulty/style/count/duration and timestamp), then opens Review Studio automatically.
+
+Generated questions have `confidence = null` and no source-page field, so the OCR confidence gate does not apply; the human review flow is still mandatory before publish. The `AI-generated` label and public-page disclosure are persisted on the test row (`tests.ai_generated`), not UI-only state, and remain visible after publishing and on discovery/recommendation cards.
 
 ---
 
@@ -150,6 +158,11 @@ Browser ── Next.js 15 App Router on Vercel (Hobby)
 
 Free cron worker: Cloudflare Worker / external cron → POST /api/jobs/tick
                  → retries queued/failed jobs and stale leases
+
+AI generation: /dashboard/generate → validate input
+               → reserve daily quota in rate_limits (refund on failure)
+               → Gemini structured JSON → normalise + validate
+               → private review draft (ai_generated label + metadata) → Review Studio
 ```
 
 ### Stack
@@ -162,7 +175,7 @@ Free cron worker: Cloudflare Worker / external cron → POST /api/jobs/tick
 | Auth               | Supabase Auth (email/password + Google)                       | Zero-ops, integrates with RLS |
 | File storage       | Supabase Storage with signed URLs                             | Private by default, cheap |
 | PDF text/layout    | `unpdf` (`inspectPages`, `extractTextItems`, `extractImages`, `renderPageAsImage`) + `@napi-rs/canvas` | Coordinates, layout reflow, embedded figures and page rendering in one JS stack |
-| AI structuring     | Google Gemini Flash **free tier** (`GEMINI_MODEL` / `GEMINI_VERIFY_MODEL`) | Structured JSON plus multimodal vision transcription and second-model verification |
+| AI structuring     | Google Gemini Flash **free tier** (`GEMINI_MODEL` / `GEMINI_VERIFY_MODEL` / `GEMINI_GENERATION_MODEL`) | Structured JSON plus multimodal vision transcription, second-model verification and topic-to-test generation; one key is shared during testing, with task-specific provider routing planned for production |
 | OCR (optional)     | OCRmyPDF + Tesseract sidecar when `OCRMYPDF_BIN` is set        | Self-hosted offline OCR path; serverless deployments fall back to Gemini vision |
 | Validation         | Zod                                                           | The AI output is untrusted input |
 | Background work    | DB-backed `parse_jobs` queue + inline fast path + `/api/jobs/tick` | Keeps the sync import response while supporting retries, leases and free cron workers |
@@ -199,8 +212,8 @@ The project runs at **$0/month** until it proves useful. Every paid dependency h
 | ----- | ------- | ----------------------- |
 | Supabase free: 500 MB DB, 1 GB storage, project pauses after ~7 days idle | Storage is the first wall | Store extracted JSON, not page images; original PDFs in `question-papers` and compressed figure assets in private `question-assets`; 15 MB upload cap; hash-based dedupe |
 | Vercel Hobby: non-commercial, limited cron | Functions cap at 60 s; cron is not reliable for jobs | Fast text-layer imports run inline within a bounded time budget; scans/handwriting or near-budget work returns HTTP 202 and is drained by `POST /api/jobs/tick` via external free cron |
-| Gemini free tier: RPM/RPD limits, inputs may be used to improve Google products | Rate limits and privacy | One structuring call plus a bounded verification pass for vision papers, transient retries, deterministic heuristic fallback, explicit disclosure in the upload UI; per-user daily caps are planned |
-| No Redis | Rate limiting needs state | Postgres `rate_limits` table; Upstash free tier if needed |
+| Gemini free tier: RPM/RPD limits, inputs may be used to improve Google products | Rate limits and privacy | One structuring call plus a bounded verification pass for vision papers, transient retries, deterministic heuristic fallback, explicit disclosure in upload/generation UI, and an atomic per-user daily generation quota (default 5) with refund on failure; one Gemini key is shared by parsing and generation during testing |
+| No Redis | Rate limiting needs state | Postgres `rate_limits` table (used for the AI generation daily quota); Upstash free tier if needed for higher-volume limits |
 | Supabase default SMTP: ~2 emails/hour | Signup verification stalls | Email + password with confirmation off during beta; Resend (free 100/day) before public launch |
 | No managed job runner (Trigger.dev is paid beyond free) | Long OCR runs can time out | DB-backed queue with attempt limits, lease expiry and `/api/jobs/tick`; optional Cloudflare Worker cron (`scripts/cloudflare-cron-worker.mjs`) or `npm run worker:tick` |
 
@@ -209,7 +222,22 @@ The project runs at **$0/month** until it proves useful. Every paid dependency h
 - DB > 400 MB or storage > 800 MB → Supabase Pro.
 - Real traffic or commercial launch → Vercel Pro (or Cloudflare Pages).
 - Parsing needs durable retries and progress fan-out → Trigger.dev.
-- AI free-tier limits throttle real users → paid Gemini key (still cents per paper).
+- AI free-tier limits throttle real users → paid AI capacity or the multi-provider/key-pool routing described below.
+- AI generation traffic starts starving PDF ingestion → split task providers and key pools.
+
+### AI provider strategy: now vs after release
+
+**Now (testing and early beta): one `GEMINI_API_KEY` and one Gemini surface for everything.** Parsing (heuristics fallback, typed structuring, scanned/handwritten vision, bounded verification) and test generation all call the same provider. This keeps setup free and simple while the pipeline, prompts, response schemas, quota semantics and eval corpus are still changing quickly. The operational risk is that a burst of generation requests can consume the same free-tier RPM/RPD budget needed by imports, and that a single provider outage or 429 affects every AI feature. The per-user generation quota is the first line of defence, not a complete traffic-management strategy.
+
+**After release: task-specific providers, multiple keys and explicit routing.** The generation code already isolates the request in `lib/generation/` with a provider-neutral normalised document shape (`GeneratedTestDocument`) and strict validation, which is the seam for this evolution.
+
+1. **Split by task, not by feature page.** Define provider adapters for capabilities such as `pdf_structuring`, `vision_transcription`, `verification` and `test_generation`. Each task has a configured provider/model chain, so generation can run on a cheaper/faster provider or a different vendor without changing Review Studio, the database schema or the quota action. Keep prompts and strict normalisers per adapter; downstream code only accepts the normalised internal schema.
+2. **Use key pools per provider with rotation and failover.** Store multiple server-only keys per provider (for example a main key plus overflow keys, or separate keys for free-tier testing vs production). On 429, 5xx, timeout or connection reset, mark that key/model slot unhealthy with a short cooldown, try the next eligible key once inside the remaining request budget, and otherwise fail over to the next provider in that task's chain. Do not retry the same key repeatedly when it is rate-limited. Track request budget/deadline across retries so Vercel's 60 s function limit is still respected.
+3. **Keep quotas per user and per task.** Reserve quota atomically before calling any provider, refund on failed/invalid output, and keep parsing queues independent from generation traffic. Add provider/key-level observability (latency, error class, 429 rate, token usage, quota refusals) keyed only by non-sensitive identifiers; never log API keys, prompts containing copyrighted papers or answer keys in plaintext.
+4. **Standardise output contracts before adding providers.** Parsing, verification and generation each need a normaliser plus adversarial unit tests, because provider JSON differences and instruction-following drift are the main hidden cost of multi-provider routing. Treat provider responses as untrusted input regardless of vendor.
+5. **Evaluate before switching traffic.** Run a generation benchmark (answer-key validity, topic coverage, difficulty calibration, duplicate/ambiguity rate, explanation quality and latency/cost) alongside the existing 36-PDF ingestion golden eval. Route traffic gradually and keep a last-known-good provider/model per task.
+
+This adds key management, prompt/adaptor drift, varying question quality and more observability surface, so it belongs after the single-provider path is stable and real traffic or free-tier limits justify it. Splitting parsing from generation removes head-of-line contention between two very different workloads while keeping a common review gate and quota model.
 
 ---
 
@@ -223,7 +251,7 @@ All identifiers are UUIDs. Two rules make history trustworthy:
 | Table | Purpose | Key columns |
 | ----- | ------- | ----------- |
 | `profiles` | Public user data (1:1 with `auth.users`) | `username`, `display_name`, `xp`, `avatar_url` |
-| `tests` | Mutable draft + discovery metadata | `owner_id`, `slug`, `visibility`, `status`, `exam_type`, `subject`, `difficulty`, `language`, `tags`, `settings` |
+| `tests` | Mutable draft + discovery metadata | `owner_id`, `slug`, `visibility`, `status`, `exam_type`, `subject`, `difficulty`, `language`, `tags`, `settings`, `ai_generated`, `ai_generation_meta` |
 | `test_versions` | Immutable published snapshot | `test_id`, `version`, `marking_scheme`, `settings` |
 | `sections` | Optional timed/marks sections | `version_id`, `title`, `order_index`, `duration_minutes` |
 | `questions` | Questions attached to a version | `type`, `prompt`, `options` (jsonb), `correct_answer` (jsonb), `explanation`, `topic`, `difficulty`, `marks`, `negative_marks`, `source_page`, `image_url` (private asset storage path), `confidence` |
@@ -235,7 +263,7 @@ All identifiers are UUIDs. Two rules make history trustworthy:
 | `leaderboard_entries` | Denormalised best attempt per user/test version | `test_id`, `version_id`, `user_id`, `best_score`, `best_percentage`, `duration_seconds` |
 | `test_ratings` | Signed-in community rating for a test | `test_id`, `user_id`, `rating` (1–5) |
 | `reports` | Content reports / takedowns | `reason`, `status` |
-| `rate_limits` | Free-tier-friendly throttling | `key`, `window_start`, `count` |
+| `rate_limits` | Per-user daily AI generation quota and free-tier-friendly throttling | `key` (for example `generate:daily:<user>:<UTC-date>`), `window_start`, `count`, `updated_at` |
 
 **Why `options` is jsonb on `questions`:** options are always read together with their question, never queried independently, and attempts snapshot the whole question anyway. A separate table would add joins and migration churn for no analytical benefit. Tags stay relational because search and recommendations filter on them.
 
@@ -436,7 +464,7 @@ Estimates assume **one developer, ~15–20 h/week**, including tests but excludi
 | 6 | **Recommendations & board polish** | Version-scoped boards, tie/retake/deleted-test hardening, ratings, similar tests on results and test pages | Boards correct under ties and retakes; recommendations are relevant and fast | 1 wk | Complete |
 | 7 | **Robust ingestion** | Scans, handwriting via vision model, two-column/table and embedded image/diagram extraction, verification pass, confidence gating, durable queue, golden eval harness | ≥ 90% answer-key accuracy on typed, ≥ 75% on handwritten; edit rate tracked; migration, report and docs shipped | 2–3 wk | Complete |
 | 7.5 | **Ingestion latency & reliability** | Stage timings in job metrics, bounded inline budget, HTTP 202 async handoff for scans/handwriting/over-budget work, status polling and auto-open Review Studio, bounded vision verification timeouts | Fast text-layer imports stay synchronous; slower imports survive under the 60 s Vercel limit with visible progress/retry states and recorded stage timings | 2–3 d | Complete |
-| 8 | **AI test generation** | Topic → generated test with key + explanations, same review flow | "Generate 20 MCQs on photosynthesis, 30 min" works | 1 wk | Planned |
+| 8 | **AI test generation** | Topic → generated test with key + explanations, difficulty/duration targets, quotas and AI labelling, same review flow | "Generate 20 MCQs on photosynthesis, 30 min" works | 1 wk | Complete |
 | 9 | **Launch hardening** | e2e, load test, rate limits, moderation, a11y, PWA, analytics, privacy notice | Beta checklist signed off | 2 wk | Planned |
 
 ### Milestones
@@ -445,7 +473,7 @@ Estimates assume **one developer, ~15–20 h/week**, including tests but excludi
 - **M2 — end of Phase 4 (~5–6 weeks):** private product: create, take, retake, track improvement.
 - **M3 — end of Phase 6:** public library, search, share pages, version-scoped leaderboards, ratings, recommendations and advanced personal analytics live.
 - **M3.5 — end of Phase 7.5:** robust ingestion live: typed/scanned/handwritten PDFs, reflow, tables, figure assets, verification, review gate, durable queue, bounded inline handoff and status polling.
-- **M4 — end of Phase 9 (~14–16 weeks):** v1.0: AI generation, launch hardening and full E2E coverage.
+- **M4 — end of Phase 9 (~14–16 weeks):** v1.0: AI generation (shipped in Phase 8), launch hardening and full E2E coverage.
 
 Phase 2 shipped in this order:
 
@@ -518,6 +546,15 @@ Phase 7.5 shipped in this order:
 4. Faster typed fast path (single structuring call) plus bounded vision verification with explicit timeout/fallback warnings and configurable stale-lease recovery.
 5. Unit tests for handoff budget helpers, timing assertions in `verify:import`, and `verify:async-import` browser/worker coverage for queue handoff and polling.
 
+Phase 8 shipped in this order:
+
+1. Generation input schema, strict normaliser and pure daily-quota policy with unit tests, plus `tests.ai_generated` / `tests.ai_generation_meta` migration (`0005`).
+2. Single bounded Gemini structured-output generation call with friendly error mapping, one transient retry and deadline handling.
+3. Atomic per-user UTC-day quota reservation in `rate_limits` before calling Gemini, refund on failure, and reset/disable states in the UI.
+4. `/dashboard/generate` form with topic, subject/exam level, count, duration, difficulty, style and extra guidance, plus dashboard, tests-page and navigation entry points that open Review Studio automatically on success.
+5. Persisted AI-generated labelling in Review Studio, owned test pages, public test pages (with a disclosure notice), discovery cards and recommendation cards.
+6. `verify:generate` browser/database verification covering generation, quota consumption, metadata, Review Studio handoff, publish and public AI disclosure.
+
 ---
 
 ## 12. Repository layout
@@ -575,6 +612,7 @@ npm run dev                           # http://localhost:3000
 | `npm run verify:login` | Browser test of login → dashboard → sign out (needs `npm run dev` running) |
 | `npm run verify:import` | Browser test of typed PDF → import API → parser/Gemini → Review Studio, including stage timing metrics (needs `npm run dev`) |
 | `npm run verify:async-import` | Browser/worker test of scanned upload → HTTP 202 queue handoff → status polling → `jobs/tick` → Review Studio, plus budget handoff overrides (needs `npm run dev` and `npm run golden:generate`) |
+| `npm run verify:generate` | Browser/database test of topic → Gemini generation → quota reservation → Review Studio AI notice → publish → public AI disclosure → exhausted quota lockout (needs `npm run dev`, `GEMINI_API_KEY` and env credentials) |
 | `npm run golden:generate` | Regenerate the 36 golden PDF fixtures under `eval/golden-corpus/` |
 | `npm run eval:golden` | Run the real ingestion pipeline against the golden corpus and write `docs/ingestion-eval-report.md` (uses `GEMINI_API_KEY` for vision cases when present) |
 | `npm run worker:tick` | Call `POST /api/jobs/tick` on `APP_URL` with `CRON_SECRET` to drain retries (optional arg for limit) |
@@ -608,8 +646,11 @@ Copy `.env.example` to `apps/web/.env.local` for the Next app, and to `.env` for
 | `NEXT_PUBLIC_SUPABASE_ANON_KEY` | Auth/DB | web | Publishable key (`sb_publishable_…`) or legacy anon JWT. Safe to expose. |
 | `SUPABASE_SERVICE_ROLE_KEY` | Server only | web, jobs | Secret key (`sb_secret_…`) or legacy service_role JWT. Never expose. |
 | `DATABASE_URL` | DB | Drizzle CLI, server | Supabase pooled URI (`*.pooler.supabase.com:6543`, `postgres.<project-ref>` user, `?sslmode=require`); the direct `db.<project-ref>.supabase.co:5432` host is IPv6-only and may time out |
-| `GEMINI_API_KEY` | Parsing | server | Google AI Studio key (free tier). Required for scanned/handwritten vision unless OCR provides usable text |
-| `GEMINI_MODEL` | Optional | server | Defaults to `gemini-3.5-flash-lite` |
+| `GEMINI_API_KEY` | Parsing, generation | server | Google AI Studio key (free tier). Required for scanned/handwritten vision (unless OCR provides usable text) and AI test generation. One key is shared during testing; future multi-provider/key-pool routing is described in section 5 |
+| `GEMINI_MODEL` | Optional | server | Defaults to `gemini-3.5-flash-lite`; shared by parsing and generation unless overridden |
+| `GEMINI_GENERATION_MODEL` | Optional | server | Generation model override; falls back to `GEMINI_MODEL` (default `gemini-3.5-flash-lite`) |
+| `GEMINI_GENERATION_TIMEOUT_MS` | Optional | server | Generation request budget in ms (default `45000`, clamped `5000`–`55000`) |
+| `GENERATION_DAILY_LIMIT` | Optional | server | Per-user AI test generations per UTC day (default `5`, clamped `1`–`100`); failed generations are refunded |
 | `GEMINI_VERIFY_MODEL` | Optional | server | Second-model verification model for vision output; defaults to `gemini-3.5-flash` (falls back to the structuring model) |
 | `GEMINI_VERIFY_TIMEOUT_MS` | Optional | server | Per-model verification timeout in ms (default `15000`, clamped `5000`–`45000`); overall cap is twice this value, max `45000` |
 | `IMPORT_INLINE_BUDGET_MS` | Optional | server | Inline upload budget before handing work to the queue (default `35000`, clamped `1000`–`45000`); keep below the 60 s Vercel Hobby limit |
@@ -634,7 +675,7 @@ npm run db:generate
 npm run db:migrate
 ```
 
-Row Level Security policies live in `packages/db/sql/rls.sql` because they are table- and role-level concerns that Drizzle doesn't model. They are applied with `npm run db:setup`, together with `packages/db/sql/auth-trigger.sql` (profile creation + cascade), `packages/db/sql/phase5-discovery.sql` (trigram extension, search/trigram indexes and idempotent version-scoped leaderboard backfill) and `packages/db/sql/storage.sql` (private `question-papers` and `question-assets` buckets). All files are idempotent and must be re-checked whenever a table gains a new access path. The Phase 6 migration `0003_shallow_roxanne_simpson.sql` rebuilds the board by `(test_id, version_id, user_id)` and adds `test_ratings`; the Phase 7 migration `0004_bouncy_puppet_master.sql` adds parse-job queue columns, and `questions.image_url` stores private figure asset paths; `rls.sql` includes a self-write/read policy for ratings.
+Row Level Security policies live in `packages/db/sql/rls.sql` because they are table- and role-level concerns that Drizzle doesn't model. They are applied with `npm run db:setup`, together with `packages/db/sql/auth-trigger.sql` (profile creation + cascade), `packages/db/sql/phase5-discovery.sql` (trigram extension, search/trigram indexes and idempotent version-scoped leaderboard backfill) and `packages/db/sql/storage.sql` (private `question-papers` and `question-assets` buckets). All files are idempotent and must be re-checked whenever a table gains a new access path. The Phase 6 migration `0003_shallow_roxanne_simpson.sql` rebuilds the board by `(test_id, version_id, user_id)` and adds `test_ratings`; the Phase 7 migration `0004_bouncy_puppet_master.sql` adds parse-job queue columns, and `questions.image_url` stores private figure asset paths; Phase 8 migration `0005_familiar_reavers.sql` adds `tests.ai_generated` (boolean, default false) and `tests.ai_generation_meta` (jsonb). `rls.sql` includes a self-write/read policy for ratings.
 
 **Data access model:** Supabase's "Grant API access to new tables automatically" is intentionally **disabled**. The browser never queries tables through PostgREST; the Next.js server reads and writes through Drizzle (server-scoped queries) and uses Supabase only for Auth and private object storage. RLS policies are still applied as defense-in-depth in case grants are added later. Question rows with answer keys are therefore never client-readable. `/api/import` uses the service role to store the PDF, then Drizzle for every row write.
 
@@ -642,8 +683,8 @@ Row Level Security policies live in `packages/db/sql/rls.sql` because they are t
 
 ## 16. Quality gates
 
-- **Unit tests (Vitest):** scoring, negative marking, multi-select partial credit, numeric tolerance, breakdown aggregation, parser heuristics including fill-in-the-blank and expanded answer-key formats, two-column layout reflow, table detection/preservation, ingestion review-gate helpers, eval aggregation, section windows and deadline boundaries, editor validation, answer normalisation, improvement/regression deltas, per-topic comparisons, weak-topic detection, advanced section/difficulty/profile analytics, activity and topic-difficulty heatmap aggregation, analytics filter parsing, discovery filter parsing and duration/question-count buckets, leaderboard tie/retake ordering and recommendation scoring/exclusions/smoothed ratings.
-- **Integration:** RLS policies (a user must not read another user's private test or answers), plus `verify:auth`, `verify:import` and `verify:async-import` scripts that create and clean up temporary users, storage objects and rows. `verify:import` imports both an MCQ paper and a fill-in-the-blank paper and checks recorded stage timings; `verify:async-import` proves scanned and budget-exhausted uploads return a queued job id, poll status and open Review Studio after a worker tick.
+- **Unit tests (Vitest):** scoring, negative marking, multi-select partial credit, numeric tolerance, breakdown aggregation, parser heuristics including fill-in-the-blank and expanded answer-key formats, two-column layout reflow, table detection/preservation, ingestion review-gate helpers, eval aggregation, section windows and deadline boundaries, editor validation, answer normalisation, generation input validation/normalisation and quota-key/reset policy, improvement/regression deltas, per-topic comparisons, weak-topic detection, advanced section/difficulty/profile analytics, activity and topic-difficulty heatmap aggregation, analytics filter parsing, discovery filter parsing and duration/question-count buckets, leaderboard tie/retake ordering and recommendation scoring/exclusions/smoothed ratings.
+- **Integration:** RLS policies (a user must not read another user's private test or answers), plus `verify:auth`, `verify:import`, `verify:async-import` and `verify:generate` scripts that create and clean up temporary users, storage objects and rows. `verify:import` imports both an MCQ paper and a fill-in-the-blank paper and checks recorded stage timings; `verify:async-import` proves scanned and budget-exhausted uploads return a queued job id, poll status and open Review Studio after a worker tick; `verify:generate` proves a topic prompt produces a quota-tracked, metadata-bearing draft in Review Studio that can be published with persistent public AI labelling, then verifies the exhausted-quota lockout.
 - **E2E (Playwright):** landing/auth pages, public discovery/leaderboard rendering, and the critical path `create → publish → attempt → retake → compare → analytics → publish publicly → discover → leaderboard`. It covers the submit lock overlay and frozen timer, JEE review controls, mark persistence, comparison deltas, results section/difficulty charts, filtered profile analytics, history filters, similar-test recommendations, community ratings, version-scoped leaderboards after a second publish, public search, dynamic OG images, leaderboard updates after grading and a non-owner report submission. The typed-PDF import path has a dedicated browser script.
 - **Ingestion evaluation:** `npm run eval:golden` runs the 36-PDF / 120-question golden corpus through the real extraction and parsing pipeline and writes `docs/ingestion-eval-report.md` with recall/precision/F1, answer-key accuracy, edit-rate proxy, review-gate/verifier flags and per-case diagnostics. CI runs the deterministic unit suites; run the eval before and after prompt/parser/model changes.
 - **CI:** `typecheck → lint → test → build` on every push and PR.
@@ -657,8 +698,8 @@ No feature is "done" without at least one automated test on its core rule.
 - **Authorization:** every query goes through RLS or an explicitly scoped server function. Service-role keys stay server-side only.
 - **Uploads:** MIME/signature checks, 15 MB cap, SHA-256 dedupe, private `question-papers` and `question-assets` buckets read only by the server, short-lived signed preview URLs for figures, and a scheduled cleanup of source PDFs after publishing (planned).
 - **Exam integrity:** server clock, immutable attempts, answer keys withheld until submission, rate-limited attempt creation (planned).
-- **Rate limits:** per-user parse and attempt quotas stored in Postgres, so the free AI tier can't be drained by one account (planned).
-- **AI privacy:** parsed content is sent to Google's free Gemini tier, which may use inputs to improve its products. The upload screen discloses this; test owners are told to upload only material they have the right to share.
+- **Rate limits:** per-user AI generation quotas are live in Postgres (atomic daily reservation with refund on failure), so the free AI tier cannot be drained by one account; broader parse and attempt quotas are planned for Phase 9.
+- **AI privacy and disclosure:** parsed PDF content and generation prompts are sent to Google's free Gemini tier, which may use inputs to improve its products. The upload and generation screens disclose this; test owners must attest to content rights for public/unlisted tests, and AI-generated tests are labelled in Review Studio, owned pages, public pages and discovery cards.
 - **Content rights:** uploads require an ownership attestation; public tests have a report button and a takedown path.
 - **PII:** no phone numbers, no ID verification, no payment data in v1.
 
@@ -712,6 +753,10 @@ No feature is "done" without at least one automated test on its core rule.
 | 2026-12-17 | **Durable DB queue with an inline fast path** | Keeps synchronous upload responses and existing E2E stable while adding leases, attempt limits, retry scheduling and a free cron-fed `jobs/tick` worker; Trigger.dev stays deferred |
 | 2026-12-18 | **Bounded inline budget with HTTP 202 import handoff** | Vercel Hobby functions cap at 60 s; the upload request finishes fast text-layer imports synchronously and returns a queued job id for scanned/handwritten or over-budget work, while status polling opens Review Studio automatically |
 | 2026-12-18 | **Vision-only bounded second-model verification** | Typed imports avoid an unnecessary extra model round-trip; vision verification has explicit per-model/overall timeouts with fallback/skip warnings and still never overwrites answers |
+| 2026-12-18 | **Use one Gemini key for parsing and generation during testing** | Keeps free-tier setup and iteration simple while prompts, schemas and evals stabilise; document task-specific provider adapters, key pools and failover for post-release traffic isolation (section 5) |
+| 2026-12-18 | **Generated tests are persisted drafts, not transient output** | `tests.ai_generated` and `tests.ai_generation_meta` drive Review Studio, quota-safe metadata and persistent AI labelling after publish without adding fake source-page/confidence data |
+| 2026-12-18 | **Reserve generation quota atomically and refund on failure** | Locks one `rate_limits` row per user/UTC day before spending Gemini quota; failed, timed-out or invalid responses release the slot so users retry without losing allowance and concurrent requests cannot overspend |
+| 2026-12-18 | **Treat generation output as untrusted and normalise strictly** | A response schema plus exact-count/option/answer/explanation validation prevents malformed or partial model output from entering Review Studio or bypassing answer-key checks |
 
 ---
 
@@ -720,7 +765,8 @@ No feature is "done" without at least one automated test on its core rule.
 - English-only UI and exam content for v1; the schema and parser tolerate other languages and `OCR_LANGUAGES` can expand OCR languages.
 - Email + password + Google sign-in; email confirmation disabled during early beta.
 - Public tests are indexable by search engines; users attest to having the rights to uploaded material.
-- Free-tier AI processing of uploaded papers is acceptable with disclosure.
+- Free-tier AI processing of uploaded papers and generation prompts is acceptable with disclosure.
+- AI-generated tests are drafts and always labelled AI-generated; the model can make mistakes, so human review before publishing remains expected.
 - The local folder may stay `exam_point`; the canonical project name is **ExamForge**.
 
 ---

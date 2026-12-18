@@ -9,6 +9,7 @@ import {
   History,
   LayoutDashboard,
   Settings,
+  Sparkles,
   Trophy,
   Upload,
 } from "lucide-react";
@@ -18,6 +19,7 @@ const items = [
   { label: "Overview", href: "/dashboard", icon: LayoutDashboard },
   { label: "My tests", href: "/dashboard/tests", icon: FileText },
   { label: "Import PDF", href: "/dashboard/import", icon: Upload },
+  { label: "Generate with AI", href: "/dashboard/generate", icon: Sparkles },
   { label: "Attempts", href: "/dashboard/attempts", icon: History },
   { label: "Analytics", href: "/dashboard/analytics", icon: BarChart3 },
   { label: "Discover", href: "/discover", icon: Compass },

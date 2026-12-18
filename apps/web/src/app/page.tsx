@@ -25,6 +25,11 @@ const features = [
     body: "Upload a question paper and get questions, options, answer keys and explanations extracted automatically — with a review step you control.",
   },
   {
+    icon: Sparkles,
+    title: "Topic → test with AI",
+    body: "Describe a topic, question count, duration and difficulty. Gemini drafts a labelled practice test for you to review before publishing.",
+  },
+  {
     icon: Timer,
     title: "Real timed attempts",
     body: "Server-authoritative countdown, autosave and resume. A reload or a dropped connection never costs you your answers.",
@@ -52,12 +57,16 @@ const features = [
 ];
 
 const steps = [
-  { icon: FileUp, title: "Upload", body: "A digital PDF today, handwritten papers later." },
-  { icon: Sparkles, title: "Parse", body: "Heuristics + Gemini structuring, validated with Zod." },
+  { icon: FileUp, title: "Upload", body: "Upload a PDF or describe a topic to generate." },
+  {
+    icon: Sparkles,
+    title: "Parse",
+    body: "Heuristics, Gemini structuring/vision and validated AI generation.",
+  },
   {
     icon: ListChecks,
     title: "Review",
-    body: "Fix anything the parser missed in the Review Studio.",
+    body: "Fix anything in Review Studio before publishing.",
   },
   { icon: Timer, title: "Attempt", body: "Real countdown, autosave, resume, auto-submit." },
   { icon: Medal, title: "Score", body: "Instant marks breakdown and answer review." },
@@ -72,10 +81,11 @@ const phases = [
   { n: "4", name: "History", status: "done" },
   { n: "5", name: "Public library", status: "done" },
   { n: "5.5", name: "Advanced analytics", status: "done" },
-  { n: "6", name: "Recommendations", status: "next" },
-  { n: "7", name: "Handwriting", status: "queued" },
-  { n: "8", name: "AI generation", status: "queued" },
-  { n: "9", name: "Launch", status: "queued" },
+  { n: "6", name: "Recommendations", status: "done" },
+  { n: "7", name: "Robust ingestion", status: "done" },
+  { n: "7.5", name: "Ingestion latency", status: "done" },
+  { n: "8", name: "AI generation", status: "done" },
+  { n: "9", name: "Launch", status: "next" },
 ];
 
 export default function HomePage() {
@@ -143,7 +153,7 @@ export default function HomePage() {
           <div>
             <span className="inline-flex items-center gap-2 rounded-full border border-emerald-400/25 bg-emerald-400/10 px-3 py-1 text-xs font-medium text-emerald-300">
               <CheckCircle2 className="size-3.5" aria-hidden />
-              Phase 5.5 complete · advanced analytics live
+              Phase 8 complete · AI test generation live
             </span>
 
             <h1 className="mt-6 text-4xl font-semibold tracking-tight text-balance sm:text-5xl lg:text-[56px] lg:leading-[1.05]">
@@ -178,7 +188,7 @@ export default function HomePage() {
 
             <dl className="mt-12 grid grid-cols-2 gap-x-8 gap-y-6 sm:grid-cols-4">
               {[
-                ["Phase", "5.5 / 10"],
+                ["Phase", "8 / 9"],
                 ["Infra cost", "$0"],
                 ["First slice", "~3 wk"],
                 ["Core tests", "unit + e2e"],

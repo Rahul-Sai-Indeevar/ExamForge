@@ -202,13 +202,15 @@ Legend: `[x]` done · `[~]` in progress · `[ ]` not started
 
 ## Phase 8 - AI test generation
 
-- [ ] Topic → test generation (questions, options, key, explanations)
-- [ ] Difficulty and duration targeting
-- [ ] Same Review Studio approval flow
-- [ ] Clear "AI-generated" labelling
-- [ ] Per-user generation quotas
+- [x] Topic -> test generation (questions, options, key, explanations)
+- [x] Difficulty and duration targeting
+- [x] Same Review Studio approval flow
+- [x] Clear "AI-generated" labelling
+- [x] Per-user generation quotas
 
 **Exit:** "Generate 20 MCQs on photosynthesis, 30 minutes" produces a publishable test.
+
+**Phase 8 demo note:** `/dashboard/generate` accepts one or more topics, optional subject/exam level, 5-30 questions, 5-300 minutes, difficulty/style and extra guidance. The server action reserves one slot in a per-user UTC-day quota (default 5) in `rate_limits`, makes one bounded structured-output Gemini request with a quick transient retry, strictly validates the response and refunds the slot on failure. A successful draft is saved privately with `ai_generated` and `ai_generation_meta`, opens Review Studio automatically with an AI-generated notice and target badges, and publishes through the existing review gate. The AI-generated label and public disclosure persist across owned pages, public test pages, discovery cards and recommendations. `verify:generate` covers the full path, quota consumption and exhausted-quota lockout; unit tests cover generation schema/normalisation and quota policy (UTC-day keys, limits and reset).
 
 ---
 
@@ -216,7 +218,7 @@ Legend: `[x]` done · `[~]` in progress · `[ ]` not started
 
 - [ ] Full Playwright critical path in CI
 - [ ] Load test results and leaderboards
-- [ ] Rate limits on uploads, attempts, generation
+- [ ] Rate limits on uploads, attempts and generation hardening
 - [ ] Moderation/report workflow + takedown
 - [ ] Accessibility pass (keyboard, contrast, screen reader)
 - [ ] PWA install + offline attempt backup

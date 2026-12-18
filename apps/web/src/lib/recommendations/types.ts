@@ -16,4 +16,5 @@ export interface SimilarTestCard {
   ratingCount: number;
   score: number;
   reasons: string[];
+  aiGenerated: boolean;
 }

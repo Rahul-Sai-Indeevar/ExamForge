@@ -76,7 +76,7 @@ export default async function DashboardPage() {
         <div>
           <span className="inline-flex items-center gap-2 rounded-full border border-emerald-400/25 bg-emerald-400/10 px-3 py-1 text-xs font-medium text-emerald-300">
             <CheckCircle2 className="size-3.5" aria-hidden />
-            Phase 5.5 · Advanced analytics live
+            Phase 8 · AI test generation live
           </span>
           <h1 className="mt-4 text-3xl font-semibold tracking-tight text-slate-50 sm:text-4xl">
             Welcome, {firstName}.
@@ -149,9 +149,9 @@ export default async function DashboardPage() {
             <FileUp className="size-4.5 text-sky-300" aria-hidden />
             <h2 className="text-sm font-semibold text-slate-100">Create or import a test</h2>
           </div>
-          <p className="mt-2 flex-1 text-sm text-slate-400">
-            Upload a typed PDF with an answer key, or start from a blank test and use the same
-            Review Studio for every question.
+          <p className="mt-4 flex-1 text-sm text-slate-400">
+            Upload a question-paper PDF, describe a topic for AI generation, or start from a blank
+            test and use the same Review Studio for every question.
           </p>
 
           <div className="mt-4 flex flex-wrap gap-2">
@@ -165,6 +165,13 @@ export default async function DashboardPage() {
                 New test
               </button>
             </form>
+            <Link
+              href="/dashboard/generate"
+              className="inline-flex h-10 items-center justify-center gap-2 rounded-lg border border-violet-400/25 bg-violet-400/10 px-4 text-sm font-semibold text-violet-200 transition hover:bg-violet-400/15"
+            >
+              <Sparkles className="size-4" aria-hidden />
+              Generate with AI
+            </Link>
             <Link
               href="/dashboard/import"
               className="inline-flex h-10 items-center justify-center gap-2 rounded-lg border border-white/15 px-4 text-sm text-slate-200 transition hover:border-white/30 hover:bg-white/5"
@@ -193,14 +200,17 @@ export default async function DashboardPage() {
         <div className="mt-4 grid gap-3 sm:grid-cols-3">
           {[
             [
-              "Phase 5.5 live",
-              "Section, difficulty and topic charts, profile heatmaps, filters and score trends",
+              "Phase 7.5 live",
+              "Reliable PDF import queue, vision parsing, verification and timed review handoff",
             ],
             [
-              "Phase 6 next",
-              "Similar-test recommendations, version-scoped boards and popularity signals",
+              "Phase 8 live",
+              "Topic-to-test AI generation with difficulty and duration targets, review and quotas",
             ],
-            ["Phase 7", "Handwriting, embedded images, diagrams and table ingestion"],
+            [
+              "Phase 9 next",
+              "Launch hardening: load tests, moderation, accessibility, PWA and analytics",
+            ],
           ].map(([phase, detail]) => (
             <div key={phase} className="rounded-lg border border-white/8 p-3">
               <p className="text-xs font-semibold tracking-wide text-emerald-300 uppercase">

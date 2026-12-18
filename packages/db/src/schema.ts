@@ -1,4 +1,5 @@
 import type {
+  AiGenerationMetadata,
   AnswerValue,
   AttemptSnapshot,
   MarkingScheme,
@@ -124,6 +125,8 @@ export const tests = pgTable(
       .notNull()
       .default(sql`'{}'::jsonb`),
     rightsAttestedAt: timestamp("rights_attested_at", { withTimezone: true }),
+    aiGenerated: boolean("ai_generated").notNull().default(false),
+    aiGenerationMeta: jsonb("ai_generation_meta").$type<AiGenerationMetadata | null>(),
     publishedAt: timestamp("published_at", { withTimezone: true }),
     deletedAt: timestamp("deleted_at", { withTimezone: true }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),

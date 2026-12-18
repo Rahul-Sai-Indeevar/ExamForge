@@ -58,6 +58,7 @@ export async function getSimilarTestsForTest({
       language: tests.language,
       tags: tests.tags,
       settings: tests.settings,
+      aiGenerated: tests.aiGenerated,
       publishedAt: tests.publishedAt,
     })
     .from(tests)
@@ -69,6 +70,7 @@ export async function getSimilarTestsForTest({
   if (candidates.length === 0) return [];
 
   const candidateIds = candidates.map((row) => row.id);
+  const aiGeneratedByTest = new Map(candidates.map((row) => [row.id, row.aiGenerated] as const));
 
   const [versionRows, attemptStats, ratings] = await Promise.all([
     db
@@ -181,5 +183,6 @@ export async function getSimilarTestsForTest({
     ratingCount: item.ratingCount,
     score: item.score,
     reasons: item.reasons,
+    aiGenerated: aiGeneratedByTest.get(item.id) ?? false,
   }));
 }

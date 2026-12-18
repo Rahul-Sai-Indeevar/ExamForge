@@ -9,6 +9,7 @@ const mobileLinks = [
   { label: "Overview", href: "/dashboard" },
   { label: "Tests", href: "/dashboard/tests" },
   { label: "Import", href: "/dashboard/import" },
+  { label: "Generate", href: "/dashboard/generate" },
   { label: "Attempts", href: "/dashboard/attempts" },
   { label: "Analytics", href: "/dashboard/analytics" },
   { label: "Discover", href: "/discover" },

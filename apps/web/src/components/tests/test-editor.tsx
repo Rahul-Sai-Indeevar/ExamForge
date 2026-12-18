@@ -14,9 +14,15 @@ import {
   Plus,
   Save,
   Send,
+  Sparkles,
   Trash2,
 } from "lucide-react";
-import { evaluateReviewGate, type IngestionMetadata } from "@examforge/core";
+import {
+  evaluateReviewGate,
+  type AiGenerationMetadata,
+  type IngestionMetadata,
+} from "@examforge/core";
+import { AiGeneratedBadge } from "@/components/ai-generated-badge";
 import type { ActionResult, EditorQuestion, EditorTestInput } from "@/lib/test-schema";
 import { createDefaultQuestion, newKey } from "@/lib/test-defaults";
 import { publishTestAction, saveDraftAction } from "@/lib/tests/actions";
@@ -31,6 +37,8 @@ export interface TestEditorMeta {
   publishedVersion: number | null;
   importWarnings: string[];
   importMeta: IngestionMetadata | null;
+  aiGenerated: boolean;
+  aiMetadata: AiGenerationMetadata | null;
   assetUrls: Record<string, string>;
   imported: boolean;
 }
@@ -329,6 +337,7 @@ export function TestEditor({ testId, initial, meta }: TestEditorProps) {
               Review Studio
             </h1>
             <Badge tone={statusTone(meta.status)}>{meta.status}</Badge>
+            {meta.aiGenerated ? <AiGeneratedBadge /> : null}
             {meta.draftVersion ? <Badge tone="neutral">Draft v{meta.draftVersion}</Badge> : null}
             {meta.publishedVersion ? (
               <Badge tone="emerald">Live v{meta.publishedVersion}</Badge>
@@ -407,6 +416,36 @@ export function TestEditor({ testId, initial, meta }: TestEditorProps) {
                 </li>
               ))}
             </ul>
+          ) : null}
+        </div>
+      ) : null}
+
+      {meta.aiGenerated ? (
+        <div
+          data-testid="ai-generated-notice"
+          className="rounded-xl border border-violet-400/25 bg-violet-400/8 px-4 py-3 text-sm text-violet-100"
+        >
+          <p className="flex items-center gap-2 font-medium text-violet-100">
+            <Sparkles className="size-4" aria-hidden /> AI-generated draft — review before
+            publishing
+          </p>
+          <p className="mt-1 text-xs leading-relaxed text-violet-100/80">
+            Questions, options, answer keys and explanations were generated with{" "}
+            {meta.aiMetadata?.model ?? "Gemini"}
+            {meta.aiMetadata?.topics ? ` from “${meta.aiMetadata.topics}”` : ""}. Model output can
+            contain mistakes; check every item and edit anything that looks wrong. The AI-generated
+            label stays visible after publishing.
+          </p>
+          {meta.aiMetadata ? (
+            <div className="mt-2 flex flex-wrap gap-1.5">
+              <Badge tone="violet">
+                {meta.aiMetadata.questionStyle === "mcq" ? "MCQ set" : "Mixed types"}
+              </Badge>
+              <Badge tone="neutral">{meta.aiMetadata.requestedDifficulty} target</Badge>
+              <Badge tone="neutral">{meta.aiMetadata.questionCount} questions</Badge>
+              <Badge tone="neutral">{meta.aiMetadata.durationMinutes} min</Badge>
+              <Badge tone="neutral">{meta.aiMetadata.model}</Badge>
+            </div>
           ) : null}
         </div>
       ) : null}

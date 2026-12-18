@@ -15,6 +15,7 @@ import {
   Trash2,
   Trophy,
 } from "lucide-react";
+import { AiGeneratedBadge } from "@/components/ai-generated-badge";
 import { ShareLinkButton } from "@/components/share-link-button";
 import { Badge, statusTone } from "@/components/ui/form";
 import { ConfirmSubmit } from "@/components/confirm-submit";
@@ -95,6 +96,7 @@ export default async function TestDetailPage({
                 {data.test.title}
               </h1>
               <Badge tone={statusTone(data.test.status)}>{data.test.status}</Badge>
+              {data.test.aiGenerated ? <AiGeneratedBadge /> : null}
               <Badge tone="neutral">{data.test.visibility}</Badge>
               {data.draft ? <Badge tone="amber">draft v{data.draft.version}</Badge> : null}
               {data.published ? <Badge tone="emerald">live v{data.published.version}</Badge> : null}

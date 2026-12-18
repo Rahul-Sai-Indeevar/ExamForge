@@ -24,6 +24,7 @@ export interface PublicTestCard {
   language: string;
   tags: string[];
   settings: TestSettings;
+  aiGenerated: boolean;
   publishedAt: Date | null;
   ownerName: string;
   ownerUsername: string;
@@ -114,6 +115,7 @@ export async function searchPublicTests(filters: DiscoverFilters): Promise<Publi
       language: tests.language,
       tags: tests.tags,
       settings: tests.settings,
+      aiGenerated: tests.aiGenerated,
       publishedAt: tests.publishedAt,
       ownerName: profiles.displayName,
       ownerUsername: profiles.username,

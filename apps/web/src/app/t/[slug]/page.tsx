@@ -14,6 +14,7 @@ import {
   UserRound,
   Users,
 } from "lucide-react";
+import { AiGeneratedBadge } from "@/components/ai-generated-badge";
 import { PublicHeader } from "@/components/public-header";
 import { SimilarTests } from "@/components/recommendations/similar-tests";
 import { ShareLinkButton } from "@/components/share-link-button";
@@ -136,6 +137,7 @@ export default async function TakeTestPage({
       <main className="mx-auto max-w-4xl px-5 py-10 sm:py-14">
         <div className="flex flex-wrap items-center gap-2">
           <Badge tone="emerald">Published</Badge>
+          {data.test.aiGenerated ? <AiGeneratedBadge /> : null}
           <Badge tone="neutral">{data.test.visibility}</Badge>
           <Badge tone="neutral">Version {data.version.version}</Badge>
           {data.test.difficulty ? <Badge tone="amber">{data.test.difficulty}</Badge> : null}
@@ -157,6 +159,16 @@ export default async function TakeTestPage({
         {data.test.description ? (
           <p className="mt-4 max-w-2xl text-sm leading-relaxed text-slate-300">
             {data.test.description}
+          </p>
+        ) : null}
+
+        {data.test.aiGenerated ? (
+          <p
+            data-testid="ai-generated-disclosure"
+            className="mt-4 max-w-2xl rounded-lg border border-violet-400/20 bg-violet-400/8 px-3 py-2 text-xs leading-relaxed text-violet-100/85"
+          >
+            AI-generated practice test. Questions, answer keys and explanations were model-generated
+            and may contain mistakes. Report the test if you spot an error.
           </p>
         ) : null}
 

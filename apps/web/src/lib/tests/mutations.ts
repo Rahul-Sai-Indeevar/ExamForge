@@ -4,6 +4,7 @@ import {
   DEFAULT_TEST_SETTINGS,
   round2,
   slugify,
+  type AiGenerationMetadata,
   type MarkingScheme,
   type ParsedDocument,
   type QuestionOption,
@@ -11,6 +12,7 @@ import {
 } from "@examforge/core";
 import { and, desc, eq, isNotNull, isNull } from "drizzle-orm";
 import { getDb, questions, sections, testVersions, tests } from "@examforge/db";
+import type { GeneratedTestDocument } from "../generation/normalize";
 import type { EditorQuestion, EditorTestInput } from "../test-schema";
 
 export interface CreatedTest {
@@ -120,7 +122,11 @@ async function insertTestShell(
   tx: Tx,
   userId: string,
   input: EditorTestInput,
-  options: { status?: "draft" | "review" } = {},
+  options: {
+    status?: "draft" | "review";
+    aiGenerated?: boolean;
+    aiMetadata?: AiGenerationMetadata | null;
+  } = {},
 ): Promise<CreatedTest> {
   const slug = await allocateSlug(tx, input.title);
 
@@ -139,6 +145,8 @@ async function insertTestShell(
       tags: input.tags,
       status: options.status ?? "draft",
       settings: input.settings,
+      aiGenerated: options.aiGenerated ?? false,
+      aiGenerationMeta: options.aiMetadata ?? null,
     })
     .returning({ id: tests.id });
 
@@ -470,4 +478,87 @@ export async function createTestFromParsedDocument(
 
   const db = getDb();
   return db.transaction(async (tx) => insertTestShell(tx, userId, input, { status: "review" }));
+}
+
+function tagsFromTopics(topics: string): string[] {
+  const seen = new Set<string>();
+  const tags: string[] = [];
+
+  for (const part of topics.split(/[\n,;]+/)) {
+    const tag = part.trim().replace(/\s+/g, " ").slice(0, 40);
+    const key = tag.toLowerCase();
+    if (!tag || seen.has(key)) continue;
+    seen.add(key);
+    tags.push(tag);
+    if (tags.length >= 10) break;
+  }
+
+  return tags;
+}
+
+export interface GeneratedTestOptions {
+  subject: string;
+  examType: string;
+  durationMinutes: number;
+  metadata: AiGenerationMetadata;
+}
+
+/** Persist a generated test directly into Review Studio as a private draft. */
+export async function createTestFromGeneratedDocument(
+  userId: string,
+  document: GeneratedTestDocument,
+  options: GeneratedTestOptions,
+): Promise<CreatedTest> {
+  const settings: TestSettings = {
+    ...DEFAULT_TEST_SETTINGS,
+    durationMinutes: options.durationMinutes,
+  };
+
+  const input: EditorTestInput = {
+    title: document.title,
+    description: document.description,
+    examType: options.examType,
+    subject: options.subject,
+    difficulty:
+      options.metadata.requestedDifficulty === "mixed"
+        ? "medium"
+        : options.metadata.requestedDifficulty,
+    visibility: "private",
+    rightsAttested: false,
+    tags: tagsFromTopics(options.metadata.topics),
+    settings,
+    sections: [
+      {
+        key: "generated",
+        title: "Questions",
+        instructions: "",
+        durationMinutes: null,
+      },
+    ],
+    questions: document.questions.map((question, index) => ({
+      key: `generated-${index}`,
+      sectionKey: "generated",
+      type: question.type,
+      prompt: question.prompt,
+      options: question.options,
+      correctAnswer: question.correctAnswer,
+      explanation: question.explanation,
+      topic: question.topic,
+      difficulty: question.difficulty,
+      marks: question.marks,
+      negativeMarks: 0,
+      sourcePage: null,
+      confidence: null,
+      imageUrl: "",
+    })),
+  };
+
+  const db = getDb();
+  return db.transaction(async (tx) =>
+    insertTestShell(tx, userId, input, {
+      status: "review",
+      aiGenerated: true,
+      aiMetadata: options.metadata,
+    }),
+  );
 }

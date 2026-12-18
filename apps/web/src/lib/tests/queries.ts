@@ -175,6 +175,7 @@ export interface OwnedTestSummary {
   examType: string | null;
   subject: string | null;
   settings: TestSettings;
+  aiGenerated: boolean;
   updatedAt: Date;
   publishedAt: Date | null;
   questionCount: number;
@@ -266,6 +267,7 @@ export async function listOwnedTests(userId: string): Promise<OwnedTestSummary[]
       examType: test.examType,
       subject: test.subject,
       settings: test.settings,
+      aiGenerated: test.aiGenerated,
       updatedAt: test.updatedAt,
       publishedAt: test.publishedAt,
       questionCount: displayVersion ? (questionCountByVersion.get(displayVersion.id) ?? 0) : 0,

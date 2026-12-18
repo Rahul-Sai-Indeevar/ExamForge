@@ -11,6 +11,7 @@ import {
   Trophy,
   Users,
 } from "lucide-react";
+import { AiGeneratedBadge } from "@/components/ai-generated-badge";
 import { PublicHeader } from "@/components/public-header";
 import { Badge, Select } from "@/components/ui/form";
 import { getCurrentUser } from "@/lib/auth";
@@ -264,6 +265,7 @@ export default async function DiscoverPage({
                 className="card-surface flex flex-col rounded-xl p-4 transition hover:border-emerald-400/25 hover:bg-white/[0.05]"
               >
                 <div className="flex flex-wrap items-center gap-1.5">
+                  {test.aiGenerated ? <AiGeneratedBadge /> : null}
                   {test.examType ? <Badge tone="sky">{test.examType}</Badge> : null}
                   {test.subject ? <Badge>{test.subject}</Badge> : null}
                   <Badge tone="amber">{test.difficulty}</Badge>

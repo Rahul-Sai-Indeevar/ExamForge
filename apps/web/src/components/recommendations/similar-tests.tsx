@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { ArrowRight, Clock, Compass, FileText, Sparkles, Star, Users } from "lucide-react";
+import { AiGeneratedBadge } from "@/components/ai-generated-badge";
 import { Badge } from "@/components/ui/form";
 import { formatMinutes } from "@/lib/format";
 import type { SimilarTestCard } from "@/lib/recommendations/types";
@@ -44,6 +45,7 @@ export function SimilarTests({
             className="rounded-xl border border-white/8 bg-black/20 p-3 transition hover:border-emerald-400/25 hover:bg-white/[0.04]"
           >
             <div className="flex flex-wrap items-center gap-1.5">
+              {test.aiGenerated ? <AiGeneratedBadge /> : null}
               {test.examType ? <Badge tone="sky">{test.examType}</Badge> : null}
               {test.subject ? <Badge>{test.subject}</Badge> : null}
               <Badge tone="amber">{test.difficulty}</Badge>

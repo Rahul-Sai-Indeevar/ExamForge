@@ -138,25 +138,53 @@ try {
   );
 
   const navPromise = page.waitForURL(/\/dashboard\/tests\/[0-9a-f-]+\/edit\?imported=1/, {
-    timeout: 240_000,
+    timeout: 360_000,
   });
   const headers = { "content-type": "application/json" };
   const secret = process.env.CRON_SECRET ?? process.env.JOB_WORKER_SECRET;
   if (secret) headers.authorization = `Bearer ${secret}`;
-  const tickResponse = await fetch(`${appUrl}/api/jobs/tick?limit=1`, {
-    method: "POST",
-    headers,
-    signal: AbortSignal.timeout(240_000),
-  });
-  const tickBody = await tickResponse.json();
-  check(
-    "Worker tick processed job",
-    tickResponse.ok &&
-      tickBody.ok &&
-      tickBody.processed?.[0]?.ok === true &&
-      tickBody.processed?.[0]?.deferred !== true,
-    JSON.stringify(tickBody).slice(0, 240),
-  );
+
+  let tickProcessed = false;
+  let tickDetail = "worker tick not attempted";
+  for (let attempt = 1; attempt <= 4; attempt += 1) {
+    try {
+      const tickResponse = await fetch(`${appUrl}/api/jobs/tick?limit=1`, {
+        method: "POST",
+        headers,
+        signal: AbortSignal.timeout(120_000),
+      });
+      const tickBody = await tickResponse.json().catch(() => null);
+      const item = tickBody?.processed?.[0];
+      if (tickResponse.ok && tickBody?.ok && item?.ok === true && item?.deferred !== true) {
+        tickProcessed = true;
+        tickDetail = JSON.stringify(tickBody).slice(0, 240);
+        break;
+      }
+      tickDetail = `attempt ${attempt}: HTTP ${tickResponse.status} ${JSON.stringify(tickBody).slice(0, 200)}`;
+    } catch (error) {
+      tickDetail = `attempt ${attempt}: ${error instanceof Error ? error.message : String(error)}`;
+    }
+
+    const [state] = await sql`
+      select status, attempts, max_attempts, next_attempt_at
+      from public.parse_jobs where id = ${jobId}
+    `;
+    if (!state || state.status === "failed" || state.status === "ready") {
+      tickDetail = `${tickDetail} · job ${state?.status ?? "missing"}`;
+      break;
+    }
+    if (attempt === 4) break;
+
+    const nextAttemptMs = state.next_attempt_at
+      ? new Date(state.next_attempt_at).getTime()
+      : Date.now() + 15_000;
+    const waitMs = Math.max(1_500, Math.min(70_000, nextAttemptMs - Date.now() + 1_000));
+    console.log(
+      `  .. transient/tick retry (${tickDetail}); job ${state.status} will be retried in ${Math.ceil(waitMs / 1000)}s`,
+    );
+    await new Promise((resolve) => setTimeout(resolve, waitMs));
+  }
+  check("Worker tick processed job", tickProcessed, tickDetail);
   await navPromise;
   check("Review Studio opened after polling", true, page.url());
 

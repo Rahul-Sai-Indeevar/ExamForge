@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ArrowLeft, FilePlus2, Lock } from "lucide-react";
+import { AiGeneratedBadge } from "@/components/ai-generated-badge";
 import { TestEditor } from "@/components/tests/test-editor";
 import { Badge, statusTone } from "@/components/ui/form";
 import { signQuestionImagePaths } from "@/lib/assets";
@@ -51,6 +52,7 @@ export default async function EditTestPage({
           </p>
           <div className="mt-3 flex flex-wrap items-center gap-2">
             <Badge tone={statusTone(data.test.status)}>{data.test.status}</Badge>
+            {data.test.aiGenerated ? <AiGeneratedBadge /> : null}
             {data.published ? <Badge tone="emerald">Live v{data.published.version}</Badge> : null}
           </div>
 
@@ -83,6 +85,8 @@ export default async function EditTestPage({
         publishedVersion: data.published?.version ?? null,
         importWarnings: data.importWarnings,
         importMeta: data.importMeta,
+        aiGenerated: data.test.aiGenerated,
+        aiMetadata: data.test.aiGenerationMeta ?? null,
         assetUrls,
         imported:
           query.imported === "1" || data.importWarnings.length > 0 || data.importMeta !== null,
