@@ -16,6 +16,8 @@ export const metadata: Metadata = {
 };
 
 export const dynamic = "force-dynamic";
+export const runtime = "nodejs";
+export const maxDuration = 60;
 
 async function loadQuota(userId: string): Promise<GenerationQuotaInfo> {
   try {
