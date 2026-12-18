@@ -1,9 +1,9 @@
 import Link from "next/link";
+import { LandingShowcase } from "@/components/landing-showcase";
 import {
   ArrowRight,
   BarChart3,
   BookOpenCheck,
-  CheckCircle2,
   FileUp,
   Github,
   GraduationCap,
@@ -88,37 +88,47 @@ const phases = [
   { n: "9", name: "Launch", status: "next" },
 ];
 
+const featureTones = [
+  "bg-emerald-400/10 text-emerald-300 ring-emerald-400/20",
+  "bg-violet-400/10 text-violet-300 ring-violet-400/20",
+  "bg-sky-400/10 text-sky-300 ring-sky-400/20",
+  "bg-amber-400/10 text-amber-300 ring-amber-400/20",
+  "bg-emerald-400/10 text-emerald-300 ring-emerald-400/20",
+  "bg-amber-400/10 text-amber-300 ring-amber-400/20",
+  "bg-sky-400/10 text-sky-300 ring-sky-400/20",
+];
+
 export default function HomePage() {
   return (
-    <div className="relative overflow-hidden">
+    <div className="relative overflow-x-clip">
       <div className="hero-glow pointer-events-none absolute inset-x-0 top-0 h-[720px]" />
       <div className="bg-grid pointer-events-none absolute inset-x-0 top-0 h-[720px]" />
 
-      <header className="relative z-10 border-b border-white/5">
+      <header className="sticky top-0 z-50 border-b border-white/6 bg-[#05080c]/70 backdrop-blur-xl">
         <nav className="mx-auto flex h-16 max-w-6xl items-center justify-between px-5">
-          <Link href="/" className="flex items-center gap-2.5 font-semibold tracking-tight">
-            <span className="grid size-8 place-items-center rounded-lg bg-emerald-400/15 ring-1 ring-emerald-400/30">
+          <Link href="/" className="group flex items-center gap-2.5 font-semibold tracking-tight">
+            <span className="brand-mark size-8 transition-transform duration-300 group-hover:scale-105">
               <GraduationCap className="size-4.5 text-emerald-300" aria-hidden />
             </span>
             <span className="text-[15px]">ExamForge</span>
           </Link>
 
           <div className="hidden items-center gap-6 text-sm text-slate-400 md:flex">
-            <Link href="/discover" className="transition hover:text-white">
-              Discover
-            </Link>
-            <Link href="/leaderboard" className="transition hover:text-white">
-              Leaderboard
-            </Link>
-            <a href="#features" className="transition hover:text-white">
-              Features
-            </a>
-            <a href="#how-it-works" className="transition hover:text-white">
-              How it works
-            </a>
-            <a href="#roadmap" className="transition hover:text-white">
-              Roadmap
-            </a>
+            {[
+              { href: "/discover", label: "Discover" },
+              { href: "/leaderboard", label: "Leaderboard" },
+              { href: "#features", label: "Features" },
+              { href: "#how-it-works", label: "How it works" },
+              { href: "#roadmap", label: "Roadmap" },
+            ].map((link) => (
+              <Link
+                key={link.href}
+                href={link.href}
+                className="relative transition after:absolute after:-bottom-1 after:left-0 after:h-px after:w-0 after:bg-emerald-300 after:transition-all after:duration-300 hover:text-white hover:after:w-full"
+              >
+                {link.label}
+              </Link>
+            ))}
           </div>
 
           <div className="flex items-center gap-2">
@@ -126,7 +136,7 @@ export default function HomePage() {
               href={repoUrl}
               target="_blank"
               rel="noreferrer"
-              className="hidden items-center gap-2 rounded-lg border border-white/10 bg-white/5 px-3.5 py-2 text-sm font-medium text-slate-200 transition hover:border-white/20 hover:bg-white/10 sm:inline-flex"
+              className="hidden items-center gap-2 rounded-lg border border-white/10 bg-white/5 px-3.5 py-2 text-sm font-medium text-slate-200 transition-all duration-200 hover:-translate-y-0.5 hover:border-white/20 hover:bg-white/10 sm:inline-flex"
             >
               <Github className="size-4" aria-hidden />
               GitHub
@@ -139,7 +149,7 @@ export default function HomePage() {
             </Link>
             <Link
               href="/signup"
-              className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-400 px-3.5 py-2 text-sm font-semibold text-emerald-950 transition hover:bg-emerald-300"
+              className="btn-glow btn-sheen inline-flex items-center gap-1.5 rounded-lg bg-emerald-400 px-3.5 py-2 text-sm font-semibold text-emerald-950 transition-all duration-200 hover:bg-emerald-300"
             >
               Get started
               <ArrowRight className="size-3.5" aria-hidden />
@@ -151,27 +161,27 @@ export default function HomePage() {
       <main className="relative z-10">
         <section className="mx-auto grid max-w-6xl gap-14 px-5 pt-20 pb-24 lg:grid-cols-[1.05fr_0.95fr] lg:items-center lg:pt-28">
           <div>
-            <span className="inline-flex items-center gap-2 rounded-full border border-emerald-400/25 bg-emerald-400/10 px-3 py-1 text-xs font-medium text-emerald-300">
-              <CheckCircle2 className="size-3.5" aria-hidden />
-              Phase 8 complete · AI test generation live
+            <span className="reveal-up inline-flex items-center gap-2 rounded-full border border-emerald-400/25 bg-emerald-400/10 px-3 py-1 text-xs font-medium text-emerald-200 shadow-[0_0_30px_-12px_rgba(52,211,153,0.8)]">
+              <span className="status-pulse" aria-hidden />
+              <span className="text-sheen">Phase 8 complete · AI test generation live</span>
             </span>
 
-            <h1 className="mt-6 text-4xl font-semibold tracking-tight text-balance sm:text-5xl lg:text-[56px] lg:leading-[1.05]">
+            <h1 className="reveal-up reveal-delay-1 mt-6 text-4xl font-semibold tracking-tight text-balance sm:text-5xl lg:text-[56px] lg:leading-[1.05]">
               <span className="text-gradient">Forge a timed mock test</span>
               <br />
               out of any question paper.
             </h1>
 
-            <p className="mt-6 max-w-xl text-base leading-relaxed text-slate-400 sm:text-lg">
+            <p className="reveal-up reveal-delay-2 mt-6 max-w-xl text-base leading-relaxed text-slate-400 sm:text-lg">
               Upload a PDF of questions and answers. ExamForge turns it into a timed, auto-scored
               exam you can attempt anytime — then retake it, track your improvement, publish it for
               others, and climb the leaderboard.
             </p>
 
-            <div className="mt-9 flex flex-wrap items-center gap-3">
+            <div className="reveal-up reveal-delay-3 mt-9 flex flex-wrap items-center gap-3">
               <Link
                 href="/discover"
-                className="inline-flex items-center gap-2 rounded-lg bg-emerald-400 px-5 py-3 text-sm font-semibold text-emerald-950 transition hover:bg-emerald-300"
+                className="btn-glow btn-sheen inline-flex items-center gap-2 rounded-lg bg-emerald-400 px-5 py-3 text-sm font-semibold text-emerald-950 transition-all duration-200 hover:bg-emerald-300"
               >
                 Browse public tests
                 <ArrowRight className="size-4" aria-hidden />
@@ -180,96 +190,31 @@ export default function HomePage() {
                 href={`${repoUrl}#readme`}
                 target="_blank"
                 rel="noreferrer"
-                className="inline-flex items-center gap-2 rounded-lg border border-white/10 bg-white/5 px-5 py-3 text-sm font-semibold text-slate-200 transition hover:border-white/20 hover:bg-white/10"
+                className="inline-flex items-center gap-2 rounded-lg border border-white/10 bg-white/5 px-5 py-3 text-sm font-semibold text-slate-200 transition-all duration-200 hover:-translate-y-0.5 hover:border-white/20 hover:bg-white/10"
               >
                 Read the architecture
               </a>
             </div>
 
-            <dl className="mt-12 grid grid-cols-2 gap-x-8 gap-y-6 sm:grid-cols-4">
+            <dl className="reveal-up reveal-delay-4 mt-12 grid grid-cols-2 gap-3 sm:grid-cols-4">
               {[
                 ["Phase", "8 / 9"],
                 ["Infra cost", "$0"],
                 ["First slice", "~3 wk"],
                 ["Core tests", "unit + e2e"],
               ].map(([label, value]) => (
-                <div key={label}>
-                  <dt className="text-xs tracking-wide text-slate-500 uppercase">{label}</dt>
-                  <dd className="mt-1 text-lg font-semibold text-slate-100">{value}</dd>
+                <div
+                  key={label}
+                  className="rounded-xl border border-white/8 bg-white/[0.025] px-3 py-2.5 backdrop-blur-sm transition-colors duration-200 hover:border-emerald-400/20 hover:bg-white/[0.04]"
+                >
+                  <dt className="text-[10px] tracking-wide text-slate-500 uppercase">{label}</dt>
+                  <dd className="mt-1 text-base font-semibold text-slate-100">{value}</dd>
                 </div>
               ))}
             </dl>
           </div>
 
-          <div className="relative">
-            <div className="absolute -inset-6 rounded-[28px] bg-emerald-400/5 blur-2xl" />
-            <div className="card-surface relative rounded-2xl p-5 shadow-2xl shadow-black/50">
-              <div className="flex items-center justify-between text-xs text-slate-400">
-                <span className="inline-flex items-center gap-1.5 rounded-md bg-white/5 px-2 py-1 ring-1 ring-white/10">
-                  <Timer className="size-3.5" aria-hidden />
-                  24:18 left
-                </span>
-                <span className="text-slate-500">Question 4 of 20</span>
-              </div>
-
-              <div className="mt-4 h-1.5 overflow-hidden rounded-full bg-white/8">
-                <div className="h-full w-1/5 rounded-full bg-emerald-400" />
-              </div>
-
-              <div className="mt-5 rounded-xl bg-white/[0.03] p-4 ring-1 ring-white/8">
-                <div className="flex items-center justify-between gap-3">
-                  <p className="text-sm font-medium text-slate-200">
-                    A body is thrown vertically upward. At the highest point, its acceleration is…
-                  </p>
-                  <span className="shrink-0 rounded-md bg-emerald-400/10 px-2 py-0.5 text-[10px] font-medium text-emerald-300 ring-1 ring-emerald-400/20">
-                    high confidence
-                  </span>
-                </div>
-
-                <div className="mt-3 space-y-2">
-                  {[
-                    ["A", "zero", false],
-                    ["B", "g downward", true],
-                    ["C", "g upward", false],
-                    ["D", "infinite", false],
-                  ].map(([label, text, selected]) => (
-                    <div
-                      key={String(label)}
-                      className={`flex items-center gap-3 rounded-lg px-3 py-2 text-sm ring-1 ${
-                        selected
-                          ? "bg-emerald-400/10 text-emerald-100 ring-emerald-400/30"
-                          : "text-slate-400 ring-white/5"
-                      }`}
-                    >
-                      <span
-                        className={`grid size-5 place-items-center rounded-full text-[10px] font-semibold ${
-                          selected ? "bg-emerald-400 text-emerald-950" : "bg-white/5 text-slate-400"
-                        }`}
-                      >
-                        {label}
-                      </span>
-                      {text}
-                    </div>
-                  ))}
-                </div>
-              </div>
-
-              <div className="mt-4 grid grid-cols-2 gap-3 text-xs text-slate-400">
-                <div className="rounded-lg bg-white/[0.03] px-3 py-2 ring-1 ring-white/5">
-                  <span className="block text-slate-500">Marks</span>
-                  <span className="text-sm font-semibold text-slate-200">4.0 / 4.0</span>
-                </div>
-                <div className="rounded-lg bg-white/[0.03] px-3 py-2 ring-1 ring-white/5">
-                  <span className="block text-slate-500">Negative</span>
-                  <span className="text-sm font-semibold text-slate-200">−1.0 per wrong</span>
-                </div>
-              </div>
-
-              <p className="mt-4 text-center text-[11px] text-slate-500">
-                Preview of the live attempt screen
-              </p>
-            </div>
-          </div>
+          <LandingShowcase />
         </section>
 
         <section id="features" className="border-t border-white/5 bg-black/20">
@@ -278,7 +223,7 @@ export default function HomePage() {
               <p className="text-xs font-semibold tracking-widest text-emerald-300 uppercase">
                 Product
               </p>
-              <h2 className="mt-3 text-3xl font-semibold tracking-tight sm:text-4xl">
+              <h2 className="section-heading mt-3 text-3xl font-semibold tracking-tight sm:text-4xl">
                 Everything a question paper is missing.
               </h2>
               <p className="mt-4 text-slate-400">
@@ -288,13 +233,15 @@ export default function HomePage() {
             </div>
 
             <div className="mt-12 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-              {features.map(({ icon: Icon, title, body }) => (
+              {features.map(({ icon: Icon, title, body }, index) => (
                 <div
                   key={title}
-                  className="card-surface group rounded-xl p-5 transition hover:border-emerald-400/25 hover:bg-white/[0.05]"
+                  className="card-surface card-lift spotlight-card group rounded-xl p-5"
                 >
-                  <span className="grid size-9 place-items-center rounded-lg bg-emerald-400/10 ring-1 ring-emerald-400/20">
-                    <Icon className="size-4.5 text-emerald-300" aria-hidden />
+                  <span
+                    className={`grid size-10 place-items-center rounded-xl ring-1 transition-transform duration-300 group-hover:scale-110 ${featureTones[index % featureTones.length]}`}
+                  >
+                    <Icon className="size-4.5" aria-hidden />
                   </span>
                   <h3 className="mt-4 text-[15px] font-semibold text-slate-100">{title}</h3>
                   <p className="mt-2 text-sm leading-relaxed text-slate-400">{body}</p>
@@ -311,7 +258,7 @@ export default function HomePage() {
                 <p className="text-xs font-semibold tracking-widest text-sky-300 uppercase">
                   Pipeline
                 </p>
-                <h2 className="mt-3 text-3xl font-semibold tracking-tight sm:text-4xl">
+                <h2 className="section-heading mt-3 text-3xl font-semibold tracking-tight sm:text-4xl">
                   Six steps, zero manual marking.
                 </h2>
               </div>
@@ -323,35 +270,40 @@ export default function HomePage() {
 
             <ol className="mt-12 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
               {steps.map(({ icon: Icon, title, body }, index) => (
-                <li key={title} className="relative rounded-xl border border-white/8 p-5">
-                  <span className="absolute top-5 right-5 font-mono text-xs text-slate-600">
+                <li
+                  key={title}
+                  className="card-surface card-lift spotlight-card group relative rounded-xl p-5"
+                >
+                  <span className="absolute top-5 right-5 font-mono text-xs text-slate-600 transition-colors group-hover:text-emerald-300/70">
                     0{index + 1}
                   </span>
-                  <Icon className="size-5 text-sky-300" aria-hidden />
+                  <span className="grid size-10 place-items-center rounded-xl bg-sky-400/10 ring-1 ring-sky-400/20 transition-transform duration-300 group-hover:scale-110">
+                    <Icon className="size-5 text-sky-300" aria-hidden />
+                  </span>
                   <h3 className="mt-4 text-[15px] font-semibold text-slate-100">{title}</h3>
                   <p className="mt-2 text-sm text-slate-400">{body}</p>
                 </li>
               ))}
             </ol>
 
-            <div className="card-surface mt-8 flex flex-col gap-4 rounded-xl p-6 sm:flex-row sm:items-center sm:justify-between">
+            <div className="glow-frame card-surface mt-8 flex flex-col gap-4 rounded-xl p-6 sm:flex-row sm:items-center sm:justify-between">
               <div className="flex items-start gap-4">
-                <span className="grid size-10 shrink-0 place-items-center rounded-lg bg-violet-400/10 ring-1 ring-violet-400/20">
+                <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-violet-400/10 shadow-[0_0_28px_-10px_rgba(167,139,250,0.7)] ring-1 ring-violet-400/20">
                   <Sparkles className="size-5 text-violet-300" aria-hidden />
                 </span>
                 <div>
                   <h3 className="font-semibold text-slate-100">
-                    Handwritten papers & AI generation
+                    Handwritten, scanned and AI-generated tests
                   </h3>
                   <p className="mt-1 max-w-2xl text-sm text-slate-400">
-                    Phase 7 adds OCR, vision transcription, and a separate image/table extraction
-                    workstream with a second-model verification pass; Phase 8 generates tests from a
-                    topic list. Both stay on free AI tiers.
+                    Phase 7 and 7.5 add OCR, vision transcription, verified structured extraction
+                    and a fast path with background queueing; Phase 8 generates review-ready tests
+                    from a topic prompt. Both stay on free AI tiers.
                   </p>
                 </div>
               </div>
-              <span className="shrink-0 rounded-full border border-white/10 px-3 py-1 text-xs text-slate-400">
-                Planned
+              <span className="inline-flex shrink-0 items-center gap-2 rounded-full border border-emerald-400/25 bg-emerald-400/10 px-3 py-1 text-xs font-medium text-emerald-200">
+                <span className="status-pulse" aria-hidden /> Live
               </span>
             </div>
           </div>
@@ -363,7 +315,7 @@ export default function HomePage() {
               <p className="text-xs font-semibold tracking-widest text-amber-300 uppercase">
                 Roadmap
               </p>
-              <h2 className="mt-3 text-3xl font-semibold tracking-tight sm:text-4xl">
+              <h2 className="section-heading mt-3 text-3xl font-semibold tracking-tight sm:text-4xl">
                 Built phase by phase, in public.
               </h2>
               <p className="mt-4 text-slate-400">
@@ -376,7 +328,7 @@ export default function HomePage() {
               {phases.map((phase) => (
                 <div
                   key={phase.n}
-                  className={`flex items-center justify-between rounded-lg border px-4 py-3 text-sm ${
+                  className={`flex items-center justify-between rounded-lg border px-4 py-3 text-sm transition-all duration-200 hover:-translate-y-0.5 hover:shadow-[0_12px_32px_-22px_rgba(52,211,153,0.75)] ${
                     phase.status === "done"
                       ? "border-emerald-400/25 bg-emerald-400/[0.07] text-emerald-100"
                       : phase.status === "next"
@@ -385,6 +337,16 @@ export default function HomePage() {
                   }`}
                 >
                   <span className="flex items-center gap-3">
+                    <span
+                      className={`size-1.5 rounded-full ${
+                        phase.status === "done"
+                          ? "bg-emerald-400"
+                          : phase.status === "next"
+                            ? "bg-sky-400"
+                            : "bg-slate-600"
+                      }`}
+                      aria-hidden
+                    />
                     <span className="font-mono text-xs opacity-60">{phase.n.padStart(2, "0")}</span>
                     {phase.name}
                   </span>
@@ -398,7 +360,7 @@ export default function HomePage() {
             <div className="mt-10 flex flex-wrap items-center gap-3">
               <Link
                 href="/signup"
-                className="inline-flex items-center gap-2 rounded-lg bg-white px-5 py-3 text-sm font-semibold text-slate-950 transition hover:bg-slate-200"
+                className="btn-sheen inline-flex items-center gap-2 rounded-lg bg-white px-5 py-3 text-sm font-semibold text-slate-950 shadow-[0_12px_30px_-14px_rgba(255,255,255,0.45)] transition-all duration-200 hover:-translate-y-0.5 hover:bg-slate-200"
               >
                 Create a free account
                 <ArrowRight className="size-4" aria-hidden />
@@ -407,7 +369,7 @@ export default function HomePage() {
                 href={`${repoUrl}#readme`}
                 target="_blank"
                 rel="noreferrer"
-                className="inline-flex items-center gap-2 rounded-lg border border-white/10 px-5 py-3 text-sm font-semibold text-slate-200 transition hover:border-white/25 hover:bg-white/5"
+                className="inline-flex items-center gap-2 rounded-lg border border-white/10 px-5 py-3 text-sm font-semibold text-slate-200 transition-all duration-200 hover:-translate-y-0.5 hover:border-white/25 hover:bg-white/5"
               >
                 <Github className="size-4" aria-hidden />
                 Follow the build

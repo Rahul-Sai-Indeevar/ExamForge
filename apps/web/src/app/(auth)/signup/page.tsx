@@ -19,7 +19,7 @@ export default function SignUpPage() {
         </p>
       </div>
 
-      <div className="card-surface rounded-2xl p-6 shadow-2xl shadow-black/40">
+      <div className="card-surface glow-frame rounded-2xl p-6 shadow-2xl shadow-black/40">
         <AuthForm mode="signup" configured={configured} />
       </div>
 

@@ -108,7 +108,11 @@ export function GenerateTestForm({ initialQuota }: GenerateTestFormProps) {
   const exhausted = quota.remaining <= 0;
 
   return (
-    <form onSubmit={onSubmit} className="card-surface space-y-5 rounded-xl p-4 sm:p-5" noValidate>
+    <form
+      onSubmit={onSubmit}
+      className="glow-frame card-surface space-y-5 rounded-xl p-4 sm:p-5"
+      noValidate
+    >
       <div
         className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-white/8 bg-black/20 px-3 py-2 text-xs text-slate-300"
         data-testid="generation-quota"
@@ -298,7 +302,7 @@ export function GenerateTestForm({ initialQuota }: GenerateTestFormProps) {
           type="submit"
           data-testid="generate-submit"
           disabled={busy || exhausted}
-          className="inline-flex h-10 items-center gap-2 rounded-lg bg-emerald-400 px-4 text-sm font-semibold text-emerald-950 transition hover:bg-emerald-300 disabled:cursor-not-allowed disabled:opacity-50"
+          className="btn-glow btn-sheen inline-flex h-10 items-center gap-2 rounded-lg bg-emerald-400 px-4 text-sm font-semibold text-emerald-950 transition-all duration-200 hover:bg-emerald-300 disabled:cursor-not-allowed disabled:opacity-50"
         >
           {busy ? (
             <Loader2 className="size-4 animate-spin" aria-hidden />

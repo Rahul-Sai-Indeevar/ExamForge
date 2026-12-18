@@ -148,8 +148,8 @@ export default async function AnalyticsPage({
     <div className="space-y-6" data-testid="profile-analytics">
       <header className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <span className="inline-flex items-center gap-2 rounded-full border border-emerald-400/25 bg-emerald-400/10 px-3 py-1 text-xs font-medium text-emerald-300">
-            <Sparkles className="size-3.5" aria-hidden />
+          <span className="inline-flex items-center gap-2 rounded-full border border-emerald-400/25 bg-emerald-400/10 px-3 py-1 text-xs font-medium text-emerald-200 shadow-[0_0_30px_-12px_rgba(52,211,153,0.8)]">
+            <span className="status-pulse" aria-hidden />
             Phase 5.5 · Advanced analytics
           </span>
           <h1 className="mt-3 text-2xl font-semibold tracking-tight text-slate-50 sm:text-3xl">
@@ -172,7 +172,7 @@ export default async function AnalyticsPage({
         <form
           method="get"
           action="/dashboard/analytics"
-          className="card-surface grid gap-3 rounded-xl p-4 sm:grid-cols-[1.4fr_1fr_auto] sm:items-end"
+          className="glow-frame card-surface grid gap-3 rounded-xl p-4 sm:grid-cols-[1.4fr_1fr_auto] sm:items-end"
           data-testid="analytics-filters"
         >
           <label className="block space-y-1.5">
@@ -204,7 +204,7 @@ export default async function AnalyticsPage({
             <button
               type="submit"
               data-testid="apply-analytics-filters"
-              className="inline-flex h-10 items-center gap-2 rounded-lg bg-emerald-400 px-4 text-sm font-semibold text-emerald-950 transition hover:bg-emerald-300"
+              className="btn-glow btn-sheen inline-flex h-10 items-center gap-2 rounded-lg bg-emerald-400 px-4 text-sm font-semibold text-emerald-950 transition-all duration-200 hover:bg-emerald-300"
             >
               <BarChart3 className="size-4" aria-hidden />
               Apply
@@ -212,7 +212,7 @@ export default async function AnalyticsPage({
             {hasFilters ? (
               <Link
                 href="/dashboard/analytics"
-                className="inline-flex h-10 items-center rounded-lg border border-white/10 px-3 text-xs text-slate-400 transition hover:border-white/20 hover:text-white"
+                className="inline-flex h-10 items-center rounded-lg border border-white/10 px-3 text-xs text-slate-400 transition-all duration-200 hover:-translate-y-0.5 hover:border-white/20 hover:text-white"
               >
                 Reset
               </Link>
@@ -226,7 +226,9 @@ export default async function AnalyticsPage({
           className="card-surface rounded-xl px-6 py-12 text-center"
           data-testid="analytics-empty"
         >
-          <BarChart3 className="mx-auto size-8 text-slate-600" aria-hidden />
+          <span className="mx-auto grid size-14 place-items-center rounded-2xl border border-white/8 bg-white/[0.03]">
+            <BarChart3 className="size-7 text-emerald-300/70" aria-hidden />
+          </span>
           <h2 className="mt-3 text-base font-semibold text-slate-100">
             {hasFilters ? "No attempts match these filters" : "No graded attempts yet"}
           </h2>
@@ -238,14 +240,14 @@ export default async function AnalyticsPage({
           {hasFilters ? (
             <Link
               href="/dashboard/analytics"
-              className="mt-5 inline-flex h-10 items-center gap-2 rounded-lg bg-emerald-400 px-4 text-sm font-semibold text-emerald-950 transition hover:bg-emerald-300"
+              className="btn-glow btn-sheen mt-5 inline-flex h-10 items-center gap-2 rounded-lg bg-emerald-400 px-4 text-sm font-semibold text-emerald-950 transition-all duration-200 hover:bg-emerald-300"
             >
               Clear filters
             </Link>
           ) : (
             <Link
               href="/dashboard/tests"
-              className="mt-5 inline-flex h-10 items-center gap-2 rounded-lg bg-emerald-400 px-4 text-sm font-semibold text-emerald-950 transition hover:bg-emerald-300"
+              className="btn-glow btn-sheen mt-5 inline-flex h-10 items-center gap-2 rounded-lg bg-emerald-400 px-4 text-sm font-semibold text-emerald-950 transition-all duration-200 hover:bg-emerald-300"
             >
               Go to my tests <ArrowRight className="size-4" aria-hidden />
             </Link>

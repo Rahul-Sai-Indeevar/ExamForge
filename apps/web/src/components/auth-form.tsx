@@ -128,7 +128,7 @@ function Field({ name, label, type, autoComplete, placeholder, error, hint }: Fi
         required
         aria-invalid={Boolean(error)}
         aria-describedby={error ? errorId : hint ? hintId : undefined}
-        className="h-10 w-full rounded-lg border border-white/10 bg-white/5 px-3 text-sm text-slate-100 transition outline-none placeholder:text-slate-500 focus:border-emerald-400/60 focus:bg-white/[0.07] focus:ring-2 focus:ring-emerald-400/20"
+        className="h-10 w-full rounded-lg border border-white/10 bg-white/5 px-3 text-sm text-slate-100 transition-all outline-none placeholder:text-slate-500 hover:border-white/20 focus:border-emerald-400/60 focus:bg-white/[0.07] focus:shadow-[0_0_0_4px_rgba(52,211,153,0.08)] focus:ring-2 focus:ring-emerald-400/20"
       />
       {error ? (
         <p id={errorId} className="text-xs text-red-300">

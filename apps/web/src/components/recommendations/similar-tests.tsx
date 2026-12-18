@@ -42,7 +42,7 @@ export function SimilarTests({
           <article
             key={test.id}
             data-testid="similar-test-card"
-            className="rounded-xl border border-white/8 bg-black/20 p-3 transition hover:border-emerald-400/25 hover:bg-white/[0.04]"
+            className="card-surface card-lift spotlight-card group rounded-xl p-3"
           >
             <div className="flex flex-wrap items-center gap-1.5">
               {test.aiGenerated ? <AiGeneratedBadge /> : null}
@@ -96,7 +96,8 @@ export function SimilarTests({
                 href={`/t/${test.slug}`}
                 className="inline-flex items-center gap-1 text-[11px] font-medium text-emerald-300 transition hover:text-emerald-200"
               >
-                Open <ArrowRight className="size-3" />
+                Open{" "}
+                <ArrowRight className="size-3 transition-transform duration-200 group-hover:translate-x-0.5" />
               </Link>
             </div>
           </article>

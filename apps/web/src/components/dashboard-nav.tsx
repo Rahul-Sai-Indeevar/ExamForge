@@ -27,26 +27,38 @@ const items = [
   { label: "Settings", href: "/dashboard/settings", icon: Settings, soon: true },
 ];
 
-export function DashboardNav() {
+export function DashboardNav({
+  collapsed = false,
+  onNavigate,
+}: {
+  collapsed?: boolean;
+  onNavigate?: () => void;
+}) {
   const pathname = usePathname();
 
   return (
-    <nav className="flex-1 space-y-1 px-3 py-4">
+    <nav aria-label="Dashboard" className={cn("space-y-1 py-4", collapsed ? "px-2.5" : "px-3")}>
       {items.map(({ label, href, icon: Icon, soon }) => {
         if (soon) {
           return (
             <span
               key={label}
-              className="flex cursor-not-allowed items-center justify-between rounded-lg px-3 py-2 text-sm text-slate-500"
+              aria-disabled="true"
               title="Coming in a later phase"
+              className={cn(
+                "flex cursor-not-allowed items-center rounded-lg py-2 text-sm text-slate-500",
+                collapsed ? "justify-center px-0" : "justify-between px-3",
+              )}
             >
-              <span className="flex items-center gap-2.5">
+              <span className={cn("flex items-center", collapsed ? "justify-center" : "gap-2.5")}>
                 <Icon className="size-4" aria-hidden />
-                {label}
+                {collapsed ? <span className="sr-only">{label} — coming soon</span> : label}
               </span>
-              <span className="rounded border border-white/10 px-1.5 py-0.5 text-[10px] tracking-wide uppercase">
-                Soon
-              </span>
+              {collapsed ? null : (
+                <span className="rounded border border-white/10 px-1.5 py-0.5 text-[10px] tracking-wide uppercase">
+                  Soon
+                </span>
+              )}
             </span>
           );
         }
@@ -58,15 +70,33 @@ export function DashboardNav() {
           <Link
             key={label}
             href={href}
+            onClick={onNavigate}
+            aria-current={active ? "page" : undefined}
+            aria-label={collapsed ? label : undefined}
+            title={collapsed ? label : undefined}
             className={cn(
-              "flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm transition",
+              "group relative flex items-center rounded-lg py-2 text-sm transition-all duration-200",
+              collapsed ? "justify-center px-0" : "gap-2.5 px-3",
               active
-                ? "bg-white/8 text-white ring-1 ring-white/10"
-                : "text-slate-300 hover:bg-white/5 hover:text-white",
+                ? "bg-emerald-400/10 text-emerald-50 shadow-[inset_0_1px_0_rgba(255,255,255,0.06),0_0_26px_-14px_rgba(52,211,153,0.9)] ring-1 ring-emerald-400/20"
+                : "text-slate-300 hover:bg-white/[0.04] hover:text-white",
+              !collapsed && !active && "hover:translate-x-0.5",
             )}
           >
-            <Icon className="size-4" aria-hidden />
-            {label}
+            {active ? (
+              <span
+                className="absolute top-1/2 left-0 h-4 w-0.5 -translate-y-1/2 rounded-full bg-emerald-300 shadow-[0_0_10px_rgba(52,211,153,0.9)]"
+                aria-hidden
+              />
+            ) : null}
+            <Icon
+              className={cn(
+                "size-4 shrink-0 transition-colors",
+                active ? "text-emerald-300" : "text-slate-500 group-hover:text-slate-300",
+              )}
+              aria-hidden
+            />
+            {collapsed ? null : label}
           </Link>
         );
       })}

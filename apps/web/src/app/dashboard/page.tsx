@@ -70,29 +70,43 @@ export default async function DashboardPage() {
     },
   ];
 
+  const completedSteps = checklist.filter((item) => item.done).length;
+  const completionPercentage = Math.round((completedSteps / checklist.length) * 100);
+
   return (
     <div className="space-y-8">
-      <header className="flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <span className="inline-flex items-center gap-2 rounded-full border border-emerald-400/25 bg-emerald-400/10 px-3 py-1 text-xs font-medium text-emerald-300">
-            <CheckCircle2 className="size-3.5" aria-hidden />
-            Phase 8 · AI test generation live
-          </span>
-          <h1 className="mt-4 text-3xl font-semibold tracking-tight text-slate-50 sm:text-4xl">
-            Welcome, {firstName}.
-          </h1>
-          <p className="mt-2 max-w-2xl text-slate-400">
-            Import a typed question paper or build one by hand, take a timed attempt, then use
-            section, difficulty, topic and activity analytics to decide what to practise next.
-          </p>
+      <header className="glow-frame card-surface spotlight-card relative rounded-2xl px-5 py-6 sm:px-6">
+        <div
+          className="pointer-events-none absolute -top-24 -right-16 size-64 rounded-full bg-emerald-400/12 blur-3xl"
+          aria-hidden
+        />
+        <div
+          className="pointer-events-none absolute -bottom-24 left-1/3 size-56 rounded-full bg-violet-400/10 blur-3xl"
+          aria-hidden
+        />
+        <div className="relative flex flex-wrap items-end justify-between gap-4">
+          <div>
+            <span className="inline-flex items-center gap-2 rounded-full border border-emerald-400/25 bg-emerald-400/10 px-3 py-1 text-xs font-medium text-emerald-200 shadow-[0_0_30px_-12px_rgba(52,211,153,0.8)]">
+              <span className="status-pulse" aria-hidden />
+              Phase 8 · AI test generation live
+            </span>
+            <h1 className="mt-4 text-3xl font-semibold tracking-tight text-slate-50 sm:text-4xl">
+              Welcome, <span className="text-gradient">{firstName}</span>.
+            </h1>
+            <p className="mt-2 max-w-2xl text-slate-400">
+              Import a question-paper PDF, generate a test from a topic prompt, or build one by
+              hand. Take a timed attempt, then use section, difficulty, topic and activity analytics
+              to decide what to practise next.
+            </p>
+          </div>
+          <Link
+            href="/dashboard/analytics"
+            className="btn-sheen inline-flex h-10 items-center gap-2 rounded-lg border border-emerald-400/25 bg-emerald-400/10 px-4 text-sm font-semibold text-emerald-200 transition-all duration-200 hover:-translate-y-0.5 hover:bg-emerald-400/15"
+          >
+            <BarChart3 className="size-4" aria-hidden />
+            Open analytics
+          </Link>
         </div>
-        <Link
-          href="/dashboard/analytics"
-          className="inline-flex h-10 items-center gap-2 rounded-lg border border-emerald-400/25 bg-emerald-400/10 px-4 text-sm font-semibold text-emerald-200 transition hover:bg-emerald-400/15"
-        >
-          <BarChart3 className="size-4" aria-hidden />
-          Open analytics
-        </Link>
       </header>
 
       {!databaseReady ? (
@@ -103,9 +117,18 @@ export default async function DashboardPage() {
       ) : null}
 
       <section className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        <StatCard label="Tests created" value={stats ? String(stats.testsCreated) : "—"} />
-        <StatCard label="Attempts taken" value={stats ? String(stats.attemptsTaken) : "—"} />
         <StatCard
+          accent="emerald"
+          label="Tests created"
+          value={stats ? String(stats.testsCreated) : "—"}
+        />
+        <StatCard
+          accent="sky"
+          label="Attempts taken"
+          value={stats ? String(stats.attemptsTaken) : "—"}
+        />
+        <StatCard
+          accent="amber"
           label="Best score"
           value={
             stats?.bestPercentage !== null && stats?.bestPercentage !== undefined
@@ -114,14 +137,25 @@ export default async function DashboardPage() {
           }
           hint="Across graded attempts"
         />
-        <StatCard label="Global rank" value="—" hint="Needs 3 tests" />
+        <StatCard accent="violet" label="Global rank" value="—" hint="Needs 3 tests" />
       </section>
 
       <section className="grid gap-4 lg:grid-cols-[1.15fr_0.85fr]">
         <div className="card-surface rounded-xl p-5">
-          <div className="flex items-center gap-2">
-            <BookOpenCheck className="size-4.5 text-emerald-300" aria-hidden />
-            <h2 className="text-sm font-semibold text-slate-100">Setup checklist</h2>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <BookOpenCheck className="size-4.5 text-emerald-300" aria-hidden />
+              <h2 className="text-sm font-semibold text-slate-100">Setup checklist</h2>
+            </div>
+            <span className="rounded-full border border-emerald-400/20 bg-emerald-400/10 px-2.5 py-0.5 text-[11px] font-medium text-emerald-200">
+              {completedSteps} / {checklist.length} complete
+            </span>
+          </div>
+          <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-white/8">
+            <div
+              className="shimmer-bar h-full rounded-full transition-[width] duration-700"
+              style={{ width: `${completionPercentage}%` }}
+            />
           </div>
 
           <ul className="mt-4 space-y-3">
@@ -144,9 +178,11 @@ export default async function DashboardPage() {
           </ul>
         </div>
 
-        <div className="card-surface flex flex-col rounded-xl p-5">
+        <div className="glow-frame card-surface card-lift flex flex-col rounded-xl p-5">
           <div className="flex items-center gap-2">
-            <FileUp className="size-4.5 text-sky-300" aria-hidden />
+            <span className="grid size-8 place-items-center rounded-lg bg-emerald-400/10 ring-1 ring-emerald-400/20">
+              <FileUp className="size-4 text-sky-300" aria-hidden />
+            </span>
             <h2 className="text-sm font-semibold text-slate-100">Create or import a test</h2>
           </div>
           <p className="mt-4 flex-1 text-sm text-slate-400">
@@ -159,7 +195,7 @@ export default async function DashboardPage() {
               <button
                 type="submit"
                 data-testid="new-test"
-                className="inline-flex h-10 items-center justify-center gap-2 rounded-lg bg-emerald-400 px-4 text-sm font-semibold text-emerald-950 transition hover:bg-emerald-300"
+                className="btn-glow btn-sheen inline-flex h-10 items-center justify-center gap-2 rounded-lg bg-emerald-400 px-4 text-sm font-semibold text-emerald-950 transition-all duration-200 hover:bg-emerald-300"
               >
                 <FileUp className="size-4" aria-hidden />
                 New test
@@ -167,14 +203,14 @@ export default async function DashboardPage() {
             </form>
             <Link
               href="/dashboard/generate"
-              className="inline-flex h-10 items-center justify-center gap-2 rounded-lg border border-violet-400/25 bg-violet-400/10 px-4 text-sm font-semibold text-violet-200 transition hover:bg-violet-400/15"
+              className="btn-sheen inline-flex h-10 items-center justify-center gap-2 rounded-lg border border-violet-400/25 bg-violet-400/10 px-4 text-sm font-semibold text-violet-200 transition-all duration-200 hover:-translate-y-0.5 hover:border-violet-400/40 hover:bg-violet-400/15"
             >
               <Sparkles className="size-4" aria-hidden />
               Generate with AI
             </Link>
             <Link
               href="/dashboard/import"
-              className="inline-flex h-10 items-center justify-center gap-2 rounded-lg border border-white/15 px-4 text-sm text-slate-200 transition hover:border-white/30 hover:bg-white/5"
+              className="inline-flex h-10 items-center justify-center gap-2 rounded-lg border border-white/15 px-4 text-sm text-slate-200 transition-all duration-200 hover:-translate-y-0.5 hover:border-white/30 hover:bg-white/5"
             >
               Import a PDF
             </Link>
@@ -199,21 +235,33 @@ export default async function DashboardPage() {
         </div>
         <div className="mt-4 grid gap-3 sm:grid-cols-3">
           {[
-            [
-              "Phase 7.5 live",
-              "Reliable PDF import queue, vision parsing, verification and timed review handoff",
-            ],
-            [
-              "Phase 8 live",
-              "Topic-to-test AI generation with difficulty and duration targets, review and quotas",
-            ],
-            [
-              "Phase 9 next",
-              "Launch hardening: load tests, moderation, accessibility, PWA and analytics",
-            ],
-          ].map(([phase, detail]) => (
-            <div key={phase} className="rounded-lg border border-white/8 p-3">
-              <p className="text-xs font-semibold tracking-wide text-emerald-300 uppercase">
+            {
+              phase: "Phase 7.5 live",
+              detail:
+                "Reliable PDF import queue, vision parsing, verification and timed review handoff",
+              dot: "bg-emerald-400",
+              border: "border-emerald-400/15",
+            },
+            {
+              phase: "Phase 8 live",
+              detail:
+                "Topic-to-test AI generation with difficulty and duration targets, review and quotas",
+              dot: "bg-emerald-400",
+              border: "border-emerald-400/15",
+            },
+            {
+              phase: "Phase 9 next",
+              detail: "Launch hardening: load tests, moderation, accessibility, PWA and analytics",
+              dot: "bg-sky-400",
+              border: "border-sky-400/20",
+            },
+          ].map(({ phase, detail, dot, border }) => (
+            <div
+              key={phase}
+              className={`group rounded-lg border bg-black/20 p-3 transition-colors duration-200 hover:bg-white/[0.04] ${border}`}
+            >
+              <p className="flex items-center gap-2 text-xs font-semibold tracking-wide text-slate-200 uppercase">
+                <span className={`size-1.5 rounded-full ${dot}`} aria-hidden />
                 {phase}
               </p>
               <p className="mt-1 text-sm text-slate-400">{detail}</p>
@@ -225,12 +273,33 @@ export default async function DashboardPage() {
   );
 }
 
-function StatCard({ label, value, hint }: { label: string; value: string; hint?: string }) {
+const statAccents = {
+  emerald: "bg-emerald-400/18",
+  sky: "bg-sky-400/18",
+  amber: "bg-amber-400/18",
+  violet: "bg-violet-400/18",
+} as const;
+
+function StatCard({
+  label,
+  value,
+  hint,
+  accent = "emerald",
+}: {
+  label: string;
+  value: string;
+  hint?: string;
+  accent?: keyof typeof statAccents;
+}) {
   return (
-    <div className="card-surface rounded-xl px-4 py-4">
-      <p className="text-xs tracking-wide text-slate-500 uppercase">{label}</p>
-      <p className="mt-1 text-2xl font-semibold text-slate-100">{value}</p>
-      {hint ? <p className="mt-0.5 text-[11px] text-slate-500">{hint}</p> : null}
+    <div className="card-surface card-lift spotlight-card relative rounded-xl px-4 py-4">
+      <span
+        className={`pointer-events-none absolute -top-10 -right-8 size-28 rounded-full blur-2xl ${statAccents[accent]}`}
+        aria-hidden
+      />
+      <p className="relative text-xs tracking-wide text-slate-500 uppercase">{label}</p>
+      <p className="relative mt-1 text-2xl font-semibold text-slate-100">{value}</p>
+      {hint ? <p className="relative mt-0.5 text-[11px] text-slate-500">{hint}</p> : null}
     </div>
   );
 }

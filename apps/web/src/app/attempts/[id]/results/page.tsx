@@ -381,7 +381,7 @@ export default async function ResultsPage({ params }: { params: Promise<{ id: st
         </div>
 
         <section className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-          <div className="card-surface rounded-xl p-4 sm:col-span-2">
+          <div className="glow-frame card-surface rounded-xl p-4 sm:col-span-2">
             <p className="text-xs tracking-wide text-slate-500 uppercase">Score</p>
             <div className="mt-1 flex items-end gap-3">
               <p className="text-4xl font-semibold text-slate-50">{graded.totalMarks}</p>
@@ -396,7 +396,7 @@ export default async function ResultsPage({ params }: { params: Promise<{ id: st
             </div>
             <div className="mt-3 h-2 overflow-hidden rounded-full bg-white/5">
               <div
-                className={`h-full rounded-full ${passed ? "bg-emerald-400" : "bg-amber-400"}`}
+                className={`h-full rounded-full transition-[width] duration-700 ${passed ? "shimmer-bar" : "bg-amber-400"}`}
                 style={{ width: `${Math.min(100, Math.max(0, graded.percentage))}%` }}
               />
             </div>

@@ -47,8 +47,10 @@ export default async function GenerateTestPage() {
         >
           <ArrowLeft className="size-3.5" /> My tests
         </Link>
-        <div className="mt-3 flex items-center gap-2">
-          <Sparkles className="size-5 text-violet-300" aria-hidden />
+        <div className="mt-3 flex items-center gap-3">
+          <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-violet-400/10 shadow-[0_0_30px_-12px_rgba(167,139,250,0.75)] ring-1 ring-violet-400/20">
+            <Sparkles className="size-5 text-violet-300" aria-hidden />
+          </span>
           <h1 className="text-2xl font-semibold tracking-tight text-slate-50 sm:text-3xl">
             Generate a test with AI
           </h1>
@@ -63,7 +65,7 @@ export default async function GenerateTestPage() {
         <GenerateTestForm initialQuota={quota} />
 
         <aside className="space-y-4">
-          <section className="card-surface rounded-xl p-4">
+          <section className="glow-frame card-surface rounded-xl p-4">
             <div className="flex items-center gap-2">
               <ListChecks className="size-4 text-emerald-300" aria-hidden />
               <h2 className="text-sm font-semibold text-slate-100">How generation works</h2>

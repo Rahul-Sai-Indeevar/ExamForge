@@ -35,7 +35,7 @@ export default async function GlobalLeaderboardPage() {
               <Trophy className="size-4" aria-hidden /> Global leaderboard
             </p>
             <h1 className="mt-2 text-3xl font-semibold tracking-tight text-slate-50 sm:text-4xl">
-              Ranked by percentile points.
+              Ranked by <span className="text-gradient">percentile points.</span>
             </h1>
             <p className="mt-2 max-w-2xl text-sm text-slate-400">
               Each public test awards XP based on where your best attempt ranks. The board only
@@ -44,15 +44,15 @@ export default async function GlobalLeaderboardPage() {
           </div>
           <Link
             href="/discover"
-            className="inline-flex h-10 items-center gap-2 rounded-lg border border-white/15 px-4 text-sm text-slate-200 transition hover:border-white/30 hover:bg-white/5"
+            className="btn-sheen inline-flex h-10 items-center gap-2 rounded-lg border border-white/15 px-4 text-sm text-slate-200 transition-all duration-200 hover:-translate-y-0.5 hover:border-amber-400/35 hover:bg-amber-400/10"
           >
             Find a test <ArrowRight className="size-4" />
           </Link>
         </div>
 
         {user ? (
-          <div className="card-surface mt-5 flex flex-wrap items-center justify-between gap-3 rounded-xl px-4 py-3">
-            <div>
+          <div className="glow-frame card-surface mt-5 flex flex-wrap items-center justify-between gap-3 rounded-xl px-4 py-3">
+            <div className="min-w-0 flex-1">
               <p className="text-xs text-slate-500">Your progress</p>
               <p className="mt-0.5 text-sm font-medium text-slate-200">
                 {progress} of 3 public tests completed
@@ -60,6 +60,12 @@ export default async function GlobalLeaderboardPage() {
                   <span className="ml-2 text-xs text-slate-500">@{profile.username}</span>
                 ) : null}
               </p>
+              <div className="mt-2 h-1.5 w-full max-w-xs overflow-hidden rounded-full bg-white/8">
+                <div
+                  className="shimmer-bar h-full rounded-full transition-[width] duration-700"
+                  style={{ width: `${Math.min(100, (progress / 3) * 100)}%` }}
+                />
+              </div>
             </div>
             {progress >= 3 ? (
               <Badge tone="emerald">Qualified</Badge>
@@ -70,9 +76,12 @@ export default async function GlobalLeaderboardPage() {
         ) : null}
 
         <div className="card-surface mt-4 overflow-hidden rounded-xl">
-          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/6 px-5 py-4">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/6 bg-white/[0.02] px-5 py-4">
             <h2 className="flex items-center gap-2 text-sm font-semibold text-slate-100">
-              <Medal className="size-4 text-amber-300" /> Top scorers
+              <span className="grid size-7 place-items-center rounded-lg bg-amber-400/10 ring-1 ring-amber-400/20">
+                <Medal className="size-4 text-amber-300" />
+              </span>
+              Top scorers
             </h2>
             <span className="inline-flex items-center gap-1 text-xs text-slate-500">
               <Users className="size-3.5" /> {rows.length} ranked student
@@ -82,7 +91,9 @@ export default async function GlobalLeaderboardPage() {
 
           {rows.length === 0 ? (
             <div className="px-6 py-14 text-center" data-testid="global-leaderboard-empty">
-              <Sparkles className="mx-auto size-8 text-amber-300/70" />
+              <span className="mx-auto grid size-14 place-items-center rounded-2xl border border-amber-400/20 bg-amber-400/10 shadow-[0_0_34px_-16px_rgba(251,191,36,0.65)]">
+                <Sparkles className="size-7 text-amber-300/80" />
+              </span>
               <h3 className="mt-3 text-base font-semibold text-slate-100">
                 No qualified students yet
               </h3>
@@ -92,7 +103,7 @@ export default async function GlobalLeaderboardPage() {
               </p>
               <Link
                 href="/discover"
-                className="mt-5 inline-flex h-10 items-center gap-2 rounded-lg bg-emerald-400 px-4 text-sm font-semibold text-emerald-950 transition hover:bg-emerald-300"
+                className="btn-glow btn-sheen mt-5 inline-flex h-10 items-center gap-2 rounded-lg bg-emerald-400 px-4 text-sm font-semibold text-emerald-950 transition-all duration-200 hover:bg-emerald-300"
               >
                 Browse public tests <ArrowRight className="size-4" />
               </Link>
@@ -113,7 +124,11 @@ export default async function GlobalLeaderboardPage() {
                   {rows.map((row) => (
                     <tr
                       key={row.userId}
-                      className={row.isCurrentUser ? "bg-emerald-400/6" : "hover:bg-white/3"}
+                      className={
+                        row.isCurrentUser
+                          ? "bg-emerald-400/[0.07]"
+                          : "transition-colors hover:bg-white/[0.04]"
+                      }
                     >
                       <td className="px-4 py-3">
                         <span
@@ -152,7 +167,7 @@ export default async function GlobalLeaderboardPage() {
           )}
         </div>
 
-        <div className="mt-4 flex items-start gap-2 rounded-xl border border-white/8 bg-white/[0.03] px-4 py-3 text-xs text-slate-400">
+        <div className="mt-4 flex items-start gap-2 rounded-xl border border-sky-400/15 bg-sky-400/[0.04] px-4 py-3 text-xs text-slate-400">
           <Info className="mt-0.5 size-4 shrink-0 text-sky-300" />
           <p>
             XP is the sum of percentile points across your best attempt on each public test. Higher

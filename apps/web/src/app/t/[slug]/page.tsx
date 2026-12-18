@@ -232,9 +232,14 @@ export default async function TakeTestPage({
           />
         </div>
 
-        <div className="card-surface mt-6 rounded-xl p-5">
-          <h2 className="text-sm font-semibold text-slate-100">Before you start</h2>
-          <ul className="mt-2 space-y-1.5 text-sm text-slate-400">
+        <div className="glow-frame card-surface mt-6 rounded-xl p-5">
+          <h2 className="flex items-center gap-2 text-sm font-semibold text-slate-100">
+            <span className="grid size-7 place-items-center rounded-lg bg-emerald-400/10 ring-1 ring-emerald-400/20">
+              <Clock className="size-4 text-emerald-300" aria-hidden />
+            </span>
+            Before you start
+          </h2>
+          <ul className="mt-3 space-y-1.5 text-sm text-slate-400">
             <li>Answers autosave as you go. Reloading the page resumes the same attempt.</li>
             <li>The timer is enforced by the server; the attempt submits automatically at zero.</li>
             <li>Your score, breakdown and answer review appear immediately after submitting.</li>
@@ -253,14 +258,14 @@ export default async function TakeTestPage({
             {!user ? (
               <Link
                 href={`/login?next=${encodeURIComponent(nextPath)}`}
-                className="inline-flex h-11 items-center gap-2 rounded-lg bg-emerald-400 px-5 text-sm font-semibold text-emerald-950 transition hover:bg-emerald-300"
+                className="btn-glow btn-sheen inline-flex h-11 items-center gap-2 rounded-lg bg-emerald-400 px-5 text-sm font-semibold text-emerald-950 transition-all duration-200 hover:bg-emerald-300"
               >
                 <LogIn className="size-4" /> Log in to start
               </Link>
             ) : data.inProgressAttemptId ? (
               <Link
                 href={`/attempts/${data.inProgressAttemptId}`}
-                className="inline-flex h-11 items-center gap-2 rounded-lg bg-amber-400 px-5 text-sm font-semibold text-amber-950 transition hover:bg-amber-300"
+                className="btn-sheen inline-flex h-11 items-center gap-2 rounded-lg bg-amber-400 px-5 text-sm font-semibold text-amber-950 shadow-[0_10px_28px_-12px_rgba(251,191,36,0.6)] transition-all duration-200 hover:-translate-y-0.5 hover:bg-amber-300"
               >
                 <Play className="size-4" /> Resume attempt
               </Link>
@@ -274,7 +279,7 @@ export default async function TakeTestPage({
                 <button
                   type="submit"
                   data-testid="start-attempt"
-                  className="inline-flex h-11 items-center gap-2 rounded-lg bg-emerald-400 px-5 text-sm font-semibold text-emerald-950 transition hover:bg-emerald-300"
+                  className="btn-glow btn-sheen inline-flex h-11 items-center gap-2 rounded-lg bg-emerald-400 px-5 text-sm font-semibold text-emerald-950 transition-all duration-200 hover:bg-emerald-300"
                 >
                   <Play className="size-4" /> Start timed attempt
                 </button>
@@ -285,13 +290,13 @@ export default async function TakeTestPage({
               <>
                 <Link
                   href={`/dashboard/tests/${data.test.id}`}
-                  className="inline-flex h-11 items-center gap-2 rounded-lg border border-white/15 px-4 text-sm text-slate-200 transition hover:border-white/30 hover:bg-white/5"
+                  className="inline-flex h-11 items-center gap-2 rounded-lg border border-white/15 px-4 text-sm text-slate-200 transition-all duration-200 hover:-translate-y-0.5 hover:border-white/30 hover:bg-white/5"
                 >
                   Manage test <ArrowRight className="size-4" />
                 </Link>
                 <Link
                   href={`/dashboard/tests/${data.test.id}/edit`}
-                  className="inline-flex h-11 items-center gap-2 rounded-lg border border-white/15 px-4 text-sm text-slate-200 transition hover:border-white/30 hover:bg-white/5"
+                  className="inline-flex h-11 items-center gap-2 rounded-lg border border-white/15 px-4 text-sm text-slate-200 transition-all duration-200 hover:-translate-y-0.5 hover:border-white/30 hover:bg-white/5"
                 >
                   <Pencil className="size-4" /> Edit
                 </Link>
@@ -429,9 +434,12 @@ export default async function TakeTestPage({
 
 function Info({ icon, label, value }: { icon: React.ReactNode; label: string; value: string }) {
   return (
-    <div className="card-surface rounded-xl px-4 py-3">
+    <div className="card-surface spotlight-card rounded-xl px-4 py-3 transition-colors duration-200 hover:border-emerald-400/20">
       <p className="flex items-center gap-1.5 text-[11px] tracking-wide text-slate-500 uppercase">
-        {icon} {label}
+        <span className="text-emerald-300" aria-hidden>
+          {icon}
+        </span>{" "}
+        {label}
       </p>
       <p className="mt-1 text-sm font-medium text-slate-100">{value}</p>
     </div>

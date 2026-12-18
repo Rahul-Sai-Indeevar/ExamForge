@@ -31,7 +31,7 @@ export default async function LoginPage({
         </p>
       ) : null}
 
-      <div className="card-surface rounded-2xl p-6 shadow-2xl shadow-black/40">
+      <div className="card-surface glow-frame rounded-2xl p-6 shadow-2xl shadow-black/40">
         <AuthForm mode="login" next={next ?? "/dashboard"} configured={configured} />
       </div>
 

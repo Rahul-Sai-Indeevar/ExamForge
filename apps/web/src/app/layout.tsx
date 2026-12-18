@@ -1,5 +1,21 @@
 import type { Metadata } from "next";
+import localFont from "next/font/local";
+import { SiteAmbient } from "@/components/site-ambient";
 import "./globals.css";
+
+const sans = localFont({
+  src: "./fonts/manrope-latin-variable.woff2",
+  weight: "200 800",
+  variable: "--font-manrope",
+  display: "swap",
+});
+
+const display = localFont({
+  src: "./fonts/sora-latin-variable.woff2",
+  weight: "100 800",
+  variable: "--font-sora",
+  display: "swap",
+});
 
 const appUrl = process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000";
 
@@ -38,8 +54,11 @@ export const metadata: Metadata = {
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return (
-    <html lang="en">
-      <body className="min-h-screen antialiased">{children}</body>
+    <html lang="en" className={`${sans.variable} ${display.variable}`}>
+      <body className="min-h-screen antialiased">
+        <SiteAmbient />
+        <div className="relative z-10 min-h-screen">{children}</div>
+      </body>
     </html>
   );
 }

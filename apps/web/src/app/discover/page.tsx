@@ -68,23 +68,24 @@ export default async function DiscoverPage({
               <Compass className="size-4" aria-hidden /> Public library
             </p>
             <h1 className="mt-2 text-3xl font-semibold tracking-tight text-slate-50 sm:text-4xl">
-              Find your next mock test.
+              Find your next <span className="text-gradient">mock test.</span>
             </h1>
             <p className="mt-2 max-w-2xl text-sm text-slate-400">
               Search by paper title or topic, then narrow by exam, subject, difficulty, duration and
               tags. Every public test has a per-test leaderboard.
             </p>
           </div>
-          <div className="rounded-xl border border-white/8 bg-white/[0.03] px-4 py-3 text-sm">
-            <span className="text-slate-500">Public tests</span>{" "}
-            <span className="font-semibold text-slate-100">{result.total}</span>
+          <div className="flex items-center gap-2 rounded-xl border border-emerald-400/20 bg-emerald-400/[0.06] px-4 py-3 text-sm shadow-[0_0_34px_-20px_rgba(52,211,153,0.75)]">
+            <span className="status-pulse" aria-hidden />
+            <span className="text-slate-400">Public tests</span>
+            <span className="font-semibold text-emerald-100">{result.total}</span>
           </div>
         </div>
 
         <form
           method="get"
           action="/discover"
-          className="card-surface mt-7 rounded-xl p-4"
+          className="glow-frame card-surface mt-7 rounded-xl p-4"
           data-testid="discover-filters"
         >
           <div className="flex flex-col gap-3 sm:flex-row">
@@ -99,21 +100,21 @@ export default async function DiscoverPage({
                 defaultValue={filters.q}
                 data-testid="discover-search"
                 placeholder='Try "class 12 physics" or a topic...'
-                className="h-11 w-full rounded-lg border border-white/10 bg-black/30 pr-3 pl-9 text-sm text-slate-100 transition outline-none placeholder:text-slate-600 focus:border-emerald-400/50 focus:ring-2 focus:ring-emerald-400/20"
+                className="h-11 w-full rounded-lg border border-white/10 bg-black/30 pr-3 pl-9 text-sm text-slate-100 transition-all outline-none placeholder:text-slate-600 hover:border-white/20 focus:border-emerald-400/50 focus:bg-black/45 focus:shadow-[0_0_0_4px_rgba(52,211,153,0.08)] focus:ring-2 focus:ring-emerald-400/20"
               />
             </label>
             <div className="flex gap-2">
               <button
                 type="submit"
                 data-testid="discover-apply"
-                className="inline-flex h-11 items-center gap-2 rounded-lg bg-emerald-400 px-4 text-sm font-semibold text-emerald-950 transition hover:bg-emerald-300"
+                className="btn-glow btn-sheen inline-flex h-11 items-center gap-2 rounded-lg bg-emerald-400 px-4 text-sm font-semibold text-emerald-950 transition-all duration-200 hover:bg-emerald-300"
               >
                 <SlidersHorizontal className="size-4" /> Search
               </button>
               {filtered ? (
                 <Link
                   href="/discover"
-                  className="inline-flex h-11 items-center rounded-lg border border-white/15 px-3 text-sm text-slate-300 transition hover:border-white/30 hover:bg-white/5"
+                  className="inline-flex h-11 items-center rounded-lg border border-white/15 px-3 text-sm text-slate-300 transition-all duration-200 hover:-translate-y-0.5 hover:border-white/30 hover:bg-white/5"
                 >
                   Reset
                 </Link>
@@ -238,7 +239,9 @@ export default async function DiscoverPage({
             className="card-surface mt-4 rounded-xl px-6 py-14 text-center"
             data-testid="discover-empty"
           >
-            <Search className="mx-auto size-8 text-slate-600" aria-hidden />
+            <span className="mx-auto grid size-14 place-items-center rounded-2xl border border-white/8 bg-white/[0.03]">
+              <Search className="size-7 text-emerald-300/70" aria-hidden />
+            </span>
             <h2 className="mt-3 text-base font-semibold text-slate-100">No public tests found</h2>
             <p className="mx-auto mt-1 max-w-md text-sm text-slate-400">
               Try a broader search, another subject, or clear the filters. Public tests must be
@@ -247,7 +250,7 @@ export default async function DiscoverPage({
             {filtered ? (
               <Link
                 href="/discover"
-                className="mt-5 inline-flex h-10 items-center gap-2 rounded-lg bg-emerald-400 px-4 text-sm font-semibold text-emerald-950 transition hover:bg-emerald-300"
+                className="btn-glow btn-sheen mt-5 inline-flex h-10 items-center gap-2 rounded-lg bg-emerald-400 px-4 text-sm font-semibold text-emerald-950 transition-all duration-200 hover:bg-emerald-300"
               >
                 Clear filters
               </Link>
@@ -262,7 +265,7 @@ export default async function DiscoverPage({
               <article
                 key={test.id}
                 data-testid="public-test-card"
-                className="card-surface flex flex-col rounded-xl p-4 transition hover:border-emerald-400/25 hover:bg-white/[0.05]"
+                className="card-surface card-lift spotlight-card group flex flex-col rounded-xl p-4"
               >
                 <div className="flex flex-wrap items-center gap-1.5">
                   {test.aiGenerated ? <AiGeneratedBadge /> : null}
@@ -323,7 +326,8 @@ export default async function DiscoverPage({
                     href={`/t/${test.slug}`}
                     className="inline-flex items-center gap-1 text-xs font-medium text-emerald-300 transition hover:text-emerald-200"
                   >
-                    View test <ArrowRight className="size-3.5" />
+                    View test{" "}
+                    <ArrowRight className="size-3.5 transition-transform duration-200 group-hover:translate-x-0.5" />
                   </Link>
                 </div>
               </article>
@@ -336,7 +340,7 @@ export default async function DiscoverPage({
             {result.page > 1 ? (
               <Link
                 href={discoverHref(filters, { page: result.page - 1 })}
-                className="inline-flex h-10 items-center rounded-lg border border-white/15 px-4 text-sm text-slate-300 transition hover:border-white/30 hover:bg-white/5"
+                className="inline-flex h-10 items-center rounded-lg border border-white/15 px-4 text-sm text-slate-300 transition-all duration-200 hover:-translate-y-0.5 hover:border-white/30 hover:bg-white/5"
               >
                 Previous
               </Link>
@@ -349,7 +353,7 @@ export default async function DiscoverPage({
             {result.page < result.pageCount ? (
               <Link
                 href={discoverHref(filters, { page: result.page + 1 })}
-                className="inline-flex h-10 items-center rounded-lg border border-white/15 px-4 text-sm text-slate-300 transition hover:border-white/30 hover:bg-white/5"
+                className="inline-flex h-10 items-center rounded-lg border border-white/15 px-4 text-sm text-slate-300 transition-all duration-200 hover:-translate-y-0.5 hover:border-white/30 hover:bg-white/5"
               >
                 Next
               </Link>

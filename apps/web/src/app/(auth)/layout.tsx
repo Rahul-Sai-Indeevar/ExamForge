@@ -8,8 +8,8 @@ export default function AuthLayout({ children }: { children: React.ReactNode }) 
       <div className="bg-grid pointer-events-none absolute inset-x-0 top-0 h-[480px]" />
 
       <header className="relative z-10 mx-auto flex h-16 w-full max-w-6xl items-center justify-between px-5">
-        <Link href="/" className="flex items-center gap-2.5 font-semibold tracking-tight">
-          <span className="grid size-8 place-items-center rounded-lg bg-emerald-400/15 ring-1 ring-emerald-400/30">
+        <Link href="/" className="group flex items-center gap-2.5 font-semibold tracking-tight">
+          <span className="brand-mark size-8 transition-transform duration-300 group-hover:scale-105">
             <GraduationCap className="size-4.5 text-emerald-300" aria-hidden />
           </span>
           <span className="text-[15px]">ExamForge</span>

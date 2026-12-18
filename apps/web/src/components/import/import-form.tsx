@@ -227,7 +227,7 @@ export function ImportForm() {
   const activeStage = job ? job.stage : stages[stage];
 
   return (
-    <div className="card-surface rounded-xl p-5">
+    <div className="glow-frame card-surface rounded-xl p-5">
       <div
         className={cn(
           "rounded-xl border border-dashed px-5 py-8 text-center transition",
@@ -296,7 +296,7 @@ export function ImportForm() {
           <div className="h-2 overflow-hidden rounded-full bg-white/5">
             {progress !== null ? (
               <div
-                className="h-full rounded-full bg-emerald-400 transition-[width] duration-500"
+                className="shimmer-bar h-full rounded-full transition-[width] duration-500"
                 style={{ width: `${progress}%` }}
               />
             ) : (
@@ -339,7 +339,7 @@ export function ImportForm() {
           onClick={upload}
           disabled={!file || busy}
           data-testid="upload-pdf"
-          className="inline-flex h-10 items-center gap-2 rounded-lg bg-emerald-400 px-4 text-sm font-semibold text-emerald-950 transition hover:bg-emerald-300 disabled:opacity-50"
+          className="btn-glow btn-sheen inline-flex h-10 items-center gap-2 rounded-lg bg-emerald-400 px-4 text-sm font-semibold text-emerald-950 transition-all duration-200 hover:bg-emerald-300 disabled:opacity-50"
         >
           {busy ? <Loader2 className="size-4 animate-spin" /> : <Upload className="size-4" />}
           {busy ? (job ? "Processing…" : "Importing…") : "Import PDF"}

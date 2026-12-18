@@ -5,7 +5,8 @@ export type ButtonVariant = "primary" | "secondary" | "outline" | "ghost" | "dan
 export type ButtonSize = "sm" | "md" | "lg";
 
 const variants: Record<ButtonVariant, string> = {
-  primary: "bg-emerald-400 text-emerald-950 hover:bg-emerald-300 focus-visible:outline-emerald-300",
+  primary:
+    "btn-sheen bg-emerald-400 text-emerald-950 shadow-[0_10px_28px_-12px_rgba(52,211,153,0.55)] hover:-translate-y-0.5 hover:bg-emerald-300 hover:shadow-[0_16px_36px_-12px_rgba(52,211,153,0.7)] active:translate-y-0 focus-visible:outline-emerald-300",
   secondary:
     "bg-white/10 text-slate-100 hover:bg-white/15 focus-visible:outline-white/40 ring-1 ring-white/10",
   outline:
@@ -31,7 +32,7 @@ export function buttonVariants({
   className?: string;
 } = {}): string {
   return cn(
-    "inline-flex items-center justify-center gap-2 rounded-lg font-semibold transition",
+    "inline-flex items-center justify-center gap-2 rounded-lg font-semibold transition-all duration-200",
     "focus-visible:outline-2 focus-visible:outline-offset-2",
     "disabled:pointer-events-none disabled:opacity-50",
     variants[variant],
