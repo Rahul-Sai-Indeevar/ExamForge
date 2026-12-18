@@ -193,7 +193,7 @@ try {
   check("Parser review warnings shown", warningVisible);
 
   const [job] = await sql`
-    select status, page_count, test_id, extracted
+    select status, page_count, test_id, extracted, metrics
     from public.parse_jobs
     where user_id = ${userId}
     order by created_at desc
@@ -202,6 +202,23 @@ try {
 
   check("Parse job finished", job?.status === "ready", job?.status ?? "missing");
   check("Parse job linked to a test", Boolean(job?.test_id), job?.test_id ?? "missing");
+
+  const timings = job?.metrics?.timingsMs;
+  const timingKeys = [
+    "downloadMs",
+    "extractionMs",
+    "ocrMs",
+    "structuringMs",
+    "verificationMs",
+    "assetsMs",
+    "draftMs",
+    "totalMs",
+  ];
+  check(
+    "Stage timings recorded in job metrics",
+    Boolean(timings) && timingKeys.every((key) => typeof timings?.[key] === "number"),
+    timingKeys.map((key) => `${key}=${timings?.[key] ?? "missing"}`).join(", "),
+  );
 
   const extractedQuestions = job?.extracted?.questions?.length ?? 0;
   check("Parsed questions persisted", extractedQuestions >= 3, `${extractedQuestions} questions`);

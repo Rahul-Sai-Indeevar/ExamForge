@@ -62,8 +62,8 @@ Legend: `[x]` done · `[~]` in progress · `[ ]` not started
 - [x] Unit tests: scoring edge cases, parser heuristics, editor validation, answer normalisation
 - [x] E2E: create → publish → attempt → score (`e2e/phase2.spec.ts`)
 - [x] `verify:import` browser script: typed PDF → import API → Gemini/heuristic → Review Studio
-- [ ] Two-column PDF reading order (Phase 7 robustness)
-- [ ] Gemini retry with backoff (currently one attempt, then heuristic fallback)
+- [x] Two-column PDF reading order (delivered in Phase 7)
+- [x] Gemini retry with backoff (transient retries; inline budget handoff delivered in Phase 7.5)
 
 **Exit:** a real 20-question typed paper goes PDF → score in under 5 minutes with ≤ 10% manual fixes; reload mid-exam resumes exactly; private data isolated.
 
@@ -187,7 +187,20 @@ Legend: `[x]` done · `[~]` in progress · `[ ]` not started
 
 ---
 
-## Phase 8 — AI test generation
+## Phase 7.5 - Ingestion latency & reliability
+
+- [x] Record stage timings in `parse_jobs.metrics` (`downloadMs`, `extractionMs`, `ocrMs`, `structuringMs`, `verificationMs`, `assetsMs`, `draftMs`, `totalMs`)
+- [x] Keep fast text-layer imports synchronous inside a bounded inline time budget; hand scanned/handwritten or over-budget imports to the durable queue with an immediate HTTP 202 job id
+- [x] Poll `GET /api/import/[jobId]` from the upload UI with queued/processing/retrying progress states and automatic Review Studio navigation
+- [x] Tune Gemini latency: single structuring call for typed imports, vision-only verification with bounded model/total timeouts, transient retry cutoffs and explicit fallback/skip warnings
+- [x] Improve timeout recovery: configurable stale-lease timeout, preserved draft `testId` across retries, and owner/attempt accounting for deferred handoffs
+- [x] Tests and verification: handoff budget unit tests, timing assertions in `verify:import`, and `verify:async-import` coverage for vision and inline-budget queue handoff
+
+**Phase 7.5 demo note:** a typed PDF still opens Review Studio directly with the synchronous response; a scanned/handwritten PDF (or a typed import that reaches `IMPORT_INLINE_BUDGET_MS`) returns a queued job id, the upload screen shows live stage/progress/retrying state, and the worker tick processes it while the UI automatically opens Review Studio when ready. `parse_jobs.metrics.timingsMs` records each stage for both inline and background paths, and vision verification no longer blocks the queue worker indefinitely.
+
+---
+
+## Phase 8 - AI test generation
 
 - [ ] Topic → test generation (questions, options, key, explanations)
 - [ ] Difficulty and duration targeting

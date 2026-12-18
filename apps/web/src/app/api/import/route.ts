@@ -13,6 +13,23 @@ export const maxDuration = 60;
 
 const MAX_BYTES = 15 * 1024 * 1024;
 const BUCKET = "question-papers";
+const ACTIVE_JOB_STATUSES = new Set(["queued", "extracting", "structuring", "validating"]);
+
+async function queuedResponse(jobId: string, stage?: string, progress?: number) {
+  return NextResponse.json(
+    {
+      ok: true,
+      queued: true,
+      jobId,
+      status: "queued",
+      ...(stage ? { stage } : {}),
+      ...(progress !== undefined ? { progress } : {}),
+      message:
+        "The import is processing in the background. Keep this tab open; Review Studio will open automatically when it is ready.",
+    },
+    { status: 202 },
+  );
+}
 
 export async function POST(request: Request) {
   const user = await getCurrentUser();
@@ -111,9 +128,13 @@ export async function POST(request: Request) {
       fileHash: hash,
     });
 
-    const result = await processParseJob(jobId, { buffer });
+    const result = await processParseJob(jobId, { buffer, inline: true });
     if (!result) {
       throw new Error("The import job could not be claimed.");
+    }
+
+    if (result.deferred) {
+      return queuedResponse(result.jobId, result.stage, result.progress);
     }
 
     return NextResponse.json({
@@ -132,6 +153,26 @@ export async function POST(request: Request) {
         : "The import failed. The job may be retried automatically. Please try again or upload a different PDF.";
 
     console.error("PDF import failed:", error, jobId ? `(job ${jobId})` : "");
+
+    if (jobId) {
+      try {
+        const [current] = await db
+          .select({
+            status: parseJobs.status,
+            stage: parseJobs.stage,
+            progress: parseJobs.progress,
+          })
+          .from(parseJobs)
+          .where(and(eq(parseJobs.id, jobId), eq(parseJobs.userId, user.id)))
+          .limit(1);
+
+        if (current && ACTIVE_JOB_STATUSES.has(current.status)) {
+          return queuedResponse(jobId, current.stage, current.progress);
+        }
+      } catch (statusError) {
+        console.error("Could not check parse job status after import error:", statusError);
+      }
+    }
 
     const status = error instanceof ImportError ? error.status : 500;
     const code = error instanceof ImportError ? error.code : "import_failed";

@@ -25,6 +25,7 @@
     "verify:auth": "node --env-file=.env scripts/verify-auth.mjs",
     "verify:login": "node --env-file=.env scripts/verify-login-ui.mjs",
     "verify:import": "node --env-file=.env scripts/verify-import.mjs",
+    "verify:async-import": "node --env-file=.env scripts/verify-async-import.mjs",
     "golden:generate": "tsx scripts/generate-golden-corpus.ts",
     "eval:golden": "node --conditions=react-server --env-file-if-exists=.env --import tsx scripts/eval-golden.ts",
     "worker:tick": "node --env-file-if-exists=.env scripts/worker-tick.mjs",

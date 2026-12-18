@@ -19,6 +19,13 @@ import {
   type QuestionType,
   type VerificationSummary,
 } from "@examforge/core";
+import {
+  InlineBudgetExceededError,
+  ensureInlineBudget,
+  isTimeoutError,
+  remainingBudgetMs,
+  requestTimeoutMs,
+} from "./handoff";
 
 const MODEL = process.env.GEMINI_MODEL ?? "gemini-3.5-flash-lite";
 const VERIFY_MODEL = process.env.GEMINI_VERIFY_MODEL ?? "gemini-3.5-flash";
@@ -30,30 +37,67 @@ const MAX_VERIFY_IMAGES = 16;
 const GEMINI_REQUEST_TIMEOUT_MS = 90_000;
 const ALPHABET = "ABCDEFGH".split("");
 
+function clampTimeout(raw: string | undefined, fallback: number, min: number, max: number): number {
+  const parsed = raw ? Number(raw) : Number.NaN;
+  if (!Number.isFinite(parsed) || parsed <= 0) return fallback;
+  return Math.max(min, Math.min(max, Math.round(parsed)));
+}
+
+const VERIFY_MODEL_TIMEOUT_MS = clampTimeout(
+  process.env.GEMINI_VERIFY_TIMEOUT_MS,
+  15_000,
+  5_000,
+  45_000,
+);
+const VERIFY_TOTAL_TIMEOUT_MS = Math.min(45_000, VERIFY_MODEL_TIMEOUT_MS * 2);
+
 function isTransientGeminiError(error: unknown): boolean {
   const text = error instanceof Error ? error.message : JSON.stringify(error);
-  return /\b(?:429|500|502|503|504|UNAVAILABLE|RESOURCE_EXHAUSTED|INTERNAL|DEADLINE_EXCEEDED|high demand)\b/i.test(
-    text,
-  );
+  return /\b(?:429|500|502|503|UNAVAILABLE|RESOURCE_EXHAUSTED|INTERNAL|high demand)\b/i.test(text);
 }
 
 function wait(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
+interface GeminiRetryOptions {
+  attempts?: number;
+  deadlineAt?: number;
+  deadlineMessage?: string;
+}
+
 async function generateContentWithRetry(
   ai: GoogleGenAI,
   params: GenerateContentParameters,
-  attempts = 2,
+  options: GeminiRetryOptions = {},
 ): Promise<GenerateContentResponse> {
+  const attempts = options.attempts ?? 2;
+  const deadlineAt = options.deadlineAt;
+  const deadlineMessage =
+    options.deadlineMessage ?? "Gemini request exceeded the inline import budget.";
+  ensureInlineBudget(deadlineAt, 250);
   let lastError: unknown;
+
   for (let attempt = 0; attempt < attempts; attempt += 1) {
     try {
       return await ai.models.generateContent(params);
     } catch (error) {
       lastError = error;
+      if (
+        deadlineAt !== undefined &&
+        (isTimeoutError(error) || (remainingBudgetMs(deadlineAt) ?? 0) <= 500)
+      ) {
+        throw new InlineBudgetExceededError(deadlineMessage);
+      }
       if (attempt >= attempts - 1 || !isTransientGeminiError(error)) throw error;
-      await wait(1500 * (attempt + 1));
+
+      const delay = 1500 * (attempt + 1);
+      const remaining = remainingBudgetMs(deadlineAt);
+      if (remaining !== undefined && remaining <= delay + 750) {
+        throw new InlineBudgetExceededError(deadlineMessage);
+      }
+      await wait(delay);
+      ensureInlineBudget(deadlineAt, 250);
     }
   }
   throw lastError;
@@ -127,10 +171,21 @@ const verificationSchema = z.object({
   issues: z.array(verificationIssueSchema).max(300).default([]),
 });
 
+export interface StructureTimings {
+  structuringMs: number;
+  verificationMs: number;
+}
+
+export interface StructureOptions {
+  deadlineAt?: number;
+  onStage?: (stage: "verifying") => Promise<void> | void;
+}
+
 export interface StructuredDocument {
   document: ParsedDocument;
   provider: "gemini" | "heuristic";
   warnings: string[];
+  timingsMs: StructureTimings;
 }
 
 const questionResponseSchema: Schema = {
@@ -500,14 +555,16 @@ async function verifyDocument(
   pages: PdfPageText[],
   document: ParsedDocument,
   features: StructureFeatures,
+  options: StructureOptions = {},
 ): Promise<VerificationSummary> {
   const apiKey = process.env.GEMINI_API_KEY;
   if (!apiKey) throw new Error("Gemini is not configured.");
 
-  const ai = new GoogleGenAI({
-    apiKey,
-    httpOptions: { timeout: GEMINI_REQUEST_TIMEOUT_MS },
-  });
+  const verifyDeadlineAt = Date.now() + VERIFY_TOTAL_TIMEOUT_MS;
+  const overallDeadlineAt =
+    options.deadlineAt !== undefined
+      ? Math.min(options.deadlineAt, verifyDeadlineAt)
+      : verifyDeadlineAt;
   const visionPages = features.visionPages.slice(0, MAX_VERIFY_IMAGES);
   const parts: ContentPart[] = [{ text: verifyPrompt(pages, document, visionPages.length > 0) }];
 
@@ -522,13 +579,25 @@ async function verifyDocument(
     temperature: 0,
     maxOutputTokens: 4096,
   };
+  const timeoutMessage = `Second-model verification timed out after ${Math.round(VERIFY_TOTAL_TIMEOUT_MS / 1000)}s`;
 
-  const call = async (model: string) => {
-    const response = await generateContentWithRetry(ai, {
-      model,
-      contents: [{ role: "user", parts }],
-      config,
+  const call = async (model: string, timeoutCapMs: number, attempts: number) => {
+    const callDeadlineAt = Math.min(overallDeadlineAt, Date.now() + timeoutCapMs);
+    const ai = new GoogleGenAI({
+      apiKey,
+      httpOptions: {
+        timeout: requestTimeoutMs(callDeadlineAt, GEMINI_REQUEST_TIMEOUT_MS),
+      },
     });
+    const response = await generateContentWithRetry(
+      ai,
+      {
+        model,
+        contents: [{ role: "user", parts }],
+        config,
+      },
+      { attempts, deadlineAt: callDeadlineAt, deadlineMessage: timeoutMessage },
+    );
     const text = response.text;
     if (!text) throw new Error("Verifier returned an empty response.");
     const parsed = verificationSchema.safeParse(parseJsonText(text));
@@ -548,20 +617,21 @@ async function verifyDocument(
   };
 
   try {
-    return await call(VERIFY_MODEL);
+    return await call(VERIFY_MODEL, VERIFY_MODEL_TIMEOUT_MS, 1);
   } catch (error) {
-    if (VERIFY_MODEL !== MODEL) {
-      try {
-        return await call(MODEL);
-      } catch {
-        // Fall through to the original error below.
-      }
+    const remaining = remainingBudgetMs(overallDeadlineAt) ?? 0;
+    if (VERIFY_MODEL !== MODEL && remaining > 750) {
+      return await call(MODEL, Math.min(VERIFY_MODEL_TIMEOUT_MS, remaining), 2);
     }
     throw error;
   }
 }
 
-function heuristicFallback(heuristic: ParsedDocument, extraWarnings: string[]): StructuredDocument {
+function heuristicFallback(
+  heuristic: ParsedDocument,
+  extraWarnings: string[],
+  timingsMs: StructureTimings = { structuringMs: 0, verificationMs: 0 },
+): StructuredDocument {
   const warnings = [...extraWarnings, ...heuristic.warnings];
   return {
     document: {
@@ -570,6 +640,7 @@ function heuristicFallback(heuristic: ParsedDocument, extraWarnings: string[]): 
     },
     provider: "heuristic",
     warnings,
+    timingsMs,
   };
 }
 
@@ -582,6 +653,7 @@ export async function structureWithGemini(
   pages: PdfPageText[],
   heuristic: ParsedDocument,
   featureInput: Partial<StructureFeatures> = {},
+  options: StructureOptions = {},
 ): Promise<StructuredDocument> {
   const features: StructureFeatures = {
     pageCount: featureInput.pageCount ?? pages.length,
@@ -589,12 +661,15 @@ export async function structureWithGemini(
     visionPages: featureInput.visionPages ?? [],
     diagrams: featureInput.diagrams ?? [],
   };
+  const timingsMs: StructureTimings = { structuringMs: 0, verificationMs: 0 };
 
   const apiKey = process.env.GEMINI_API_KEY;
   if (!apiKey) {
-    return heuristicFallback(heuristic, [
-      "Gemini is not configured. Used the heuristic parser; review questions carefully.",
-    ]);
+    return heuristicFallback(
+      heuristic,
+      ["Gemini is not configured. Used the heuristic parser; review questions carefully."],
+      timingsMs,
+    );
   }
 
   const bundle = buildStructuringPrompt(pages, heuristic, features);
@@ -603,7 +678,9 @@ export async function structureWithGemini(
   try {
     const ai = new GoogleGenAI({
       apiKey,
-      httpOptions: { timeout: GEMINI_REQUEST_TIMEOUT_MS },
+      httpOptions: {
+        timeout: requestTimeoutMs(options.deadlineAt, GEMINI_REQUEST_TIMEOUT_MS),
+      },
     });
     const config: GenerateContentConfig = {
       responseMimeType: "application/json",
@@ -612,11 +689,21 @@ export async function structureWithGemini(
       maxOutputTokens: 16_384,
     };
 
-    const response = await generateContentWithRetry(ai, {
-      model: MODEL,
-      contents: [{ role: "user", parts }],
-      config,
-    });
+    const structureStartedAt = Date.now();
+    let response: GenerateContentResponse;
+    try {
+      response = await generateContentWithRetry(
+        ai,
+        {
+          model: MODEL,
+          contents: [{ role: "user", parts }],
+          config,
+        },
+        { deadlineAt: options.deadlineAt },
+      );
+    } finally {
+      timingsMs.structuringMs = Math.round(Date.now() - structureStartedAt);
+    }
 
     const text = response.text;
     if (!text) throw new Error("Gemini returned an empty response.");
@@ -693,9 +780,14 @@ export async function structureWithGemini(
       },
     };
 
-    if (questions.length > 0) {
+    // Typed papers take the single structuring call fast path; the second-model
+    // verification pass is reserved for vision transcription where misread
+    // handwriting/scans are the main risk.
+    if (questions.length > 0 && features.visionPages.length > 0) {
+      const verificationStartedAt = Date.now();
       try {
-        const verification = await verifyDocument(pages, document, features);
+        await options.onStage?.("verifying");
+        const verification = await verifyDocument(pages, document, features, options);
         document = mergeVerification(document, verification);
         document.meta = {
           ...document.meta,
@@ -708,21 +800,33 @@ export async function structureWithGemini(
           ];
         }
       } catch (error) {
-        const message = error instanceof Error ? error.message : "Unknown verifier error";
+        const reason =
+          error instanceof InlineBudgetExceededError && /inline/i.test(error.message)
+            ? "inline time budget was reached"
+            : isTimeoutError(error)
+              ? (error instanceof Error ? error.message : "timed out").slice(0, 180)
+              : (error instanceof Error ? error.message : "Unknown verifier error").slice(0, 180);
         document.warnings = [
           ...document.warnings,
-          `Second-model verification was skipped (${message.slice(0, 180)}). Review answers carefully.`,
+          `Second-model verification was skipped (${reason}). Review answers carefully.`,
         ];
+      } finally {
+        timingsMs.verificationMs = Math.round(Date.now() - verificationStartedAt);
       }
     }
 
-    return { document, provider: "gemini", warnings: document.warnings };
+    return { document, provider: "gemini", warnings: document.warnings, timingsMs };
   } catch (error) {
+    if (error instanceof InlineBudgetExceededError) throw error;
     const message = error instanceof Error ? error.message : "Unknown Gemini error";
     console.error("Gemini structuring failed:", message);
-    return heuristicFallback(heuristic, [
-      `Gemini structuring failed (${message.slice(0, 180)}). Used the heuristic parser instead; review carefully.`,
-    ]);
+    return heuristicFallback(
+      heuristic,
+      [
+        `Gemini structuring failed (${message.slice(0, 180)}). Used the heuristic parser instead; review carefully.`,
+      ],
+      timingsMs,
+    );
   }
 }
 

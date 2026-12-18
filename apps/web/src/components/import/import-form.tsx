@@ -8,12 +8,39 @@ import { cn } from "@examforge/ui";
 interface ImportResponse {
   ok: boolean;
   testId?: string;
+  jobId?: string;
+  queued?: boolean;
+  status?: string;
+  stage?: string;
+  progress?: number;
   questionCount?: number;
   provider?: "gemini" | "heuristic";
   deduped?: boolean;
   message?: string;
   error?: string;
   warnings?: string[];
+}
+
+interface JobStatusResponse {
+  ok: boolean;
+  jobId?: string;
+  ready?: boolean;
+  status?: string;
+  stage?: string;
+  progress?: number;
+  error?: string | null;
+  retrying?: boolean;
+  testId?: string;
+  message?: string;
+}
+
+interface TrackedJob {
+  jobId: string;
+  status: string;
+  stage: string;
+  progress: number;
+  retrying: boolean;
+  error: string | null;
 }
 
 const stages = [
@@ -29,12 +56,14 @@ export function ImportForm() {
   const [file, setFile] = useState<File | null>(null);
   const [busy, setBusy] = useState(false);
   const [stage, setStage] = useState(0);
+  const [job, setJob] = useState<TrackedJob | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [dragging, setDragging] = useState(false);
+  const jobId = job?.jobId ?? null;
 
   useEffect(() => {
-    if (!busy) {
-      setStage(0);
+    if (!busy || jobId) {
+      if (!busy) setStage(0);
       return;
     }
 
@@ -43,7 +72,85 @@ export function ImportForm() {
     }, 5000);
 
     return () => window.clearInterval(timer);
-  }, [busy]);
+  }, [busy, jobId]);
+
+  useEffect(() => {
+    if (!jobId) return;
+
+    let cancelled = false;
+    let timer: number | undefined;
+    let polls = 0;
+    let failures = 0;
+
+    const poll = async () => {
+      polls += 1;
+      try {
+        const response = await fetch(`/api/import/${jobId}`, { cache: "no-store" });
+        let data: JobStatusResponse;
+
+        try {
+          data = (await response.json()) as JobStatusResponse;
+        } catch {
+          throw new Error("The server returned an unexpected response while checking status.");
+        }
+
+        if (cancelled) return;
+
+        if (!response.ok || !data.ok) {
+          if (data.status === "failed" || response.status === 400 || response.status === 404) {
+            setError(data.error ?? "The import failed. Try a different PDF.");
+            setBusy(false);
+            setJob(null);
+            return;
+          }
+          throw new Error(data.error ?? "Could not check the import status.");
+        }
+
+        failures = 0;
+
+        if (data.ready && data.testId) {
+          router.push(`/dashboard/tests/${data.testId}/edit?imported=1`);
+          router.refresh();
+          return;
+        }
+
+        setJob((current) =>
+          current
+            ? {
+                ...current,
+                status: data.status ?? current.status,
+                stage: data.stage ?? current.stage,
+                progress: typeof data.progress === "number" ? data.progress : current.progress,
+                retrying: Boolean(data.retrying),
+                error: typeof data.error === "string" ? data.error : null,
+              }
+            : current,
+        );
+
+        timer = window.setTimeout(poll, polls < 20 ? 2500 : 5000);
+      } catch (cause) {
+        if (cancelled) return;
+        failures += 1;
+        if (failures >= 5) {
+          setError(
+            cause instanceof Error
+              ? cause.message
+              : "Lost connection while checking the import. Check Recent imports and refresh.",
+          );
+          setBusy(false);
+          setJob(null);
+          return;
+        }
+        timer = window.setTimeout(poll, 2500 * failures);
+      }
+    };
+
+    void poll();
+    return () => {
+      cancelled = true;
+      if (timer) window.clearTimeout(timer);
+    };
+  }, [jobId, router]);
 
   function chooseFile(next: File | null) {
     setError(null);
@@ -71,6 +178,7 @@ export function ImportForm() {
 
     setBusy(true);
     setError(null);
+    setJob(null);
 
     try {
       const body = new FormData();
@@ -85,17 +193,38 @@ export function ImportForm() {
         throw new Error("The server returned an unexpected response. Try again.");
       }
 
-      if (!response.ok || !data.ok || !data.testId) {
+      if (!response.ok || !data.ok) {
         throw new Error(data.error ?? "The import failed. Try a different PDF.");
       }
 
-      router.push(`/dashboard/tests/${data.testId}/edit?imported=1`);
-      router.refresh();
+      if (data.testId) {
+        router.push(`/dashboard/tests/${data.testId}/edit?imported=1`);
+        router.refresh();
+        return;
+      }
+
+      if (data.queued && data.jobId) {
+        setJob({
+          jobId: data.jobId,
+          status: data.status ?? "queued",
+          stage: data.stage ?? "Queued for background processing",
+          progress: typeof data.progress === "number" ? data.progress : 10,
+          retrying: false,
+          error: null,
+        });
+        return;
+      }
+
+      throw new Error("The server did not return a draft or import job. Try again.");
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "The import failed. Try again.");
       setBusy(false);
+      setJob(null);
     }
   }
+
+  const progress = job ? Math.max(4, Math.min(100, job.progress)) : null;
+  const activeStage = job ? job.stage : stages[stage];
 
   return (
     <div className="card-surface rounded-xl p-5">
@@ -155,7 +284,9 @@ export function ImportForm() {
                 browse files
               </button>
             </p>
-            <p className="mt-1 text-xs text-slate-500">Typed PDF with a text layer · up to 15 MB</p>
+            <p className="mt-1 text-xs text-slate-500">
+              Typed, scanned or handwritten PDF · up to 15 MB
+            </p>
           </>
         )}
       </div>
@@ -163,14 +294,29 @@ export function ImportForm() {
       {busy ? (
         <div className="mt-4">
           <div className="h-2 overflow-hidden rounded-full bg-white/5">
-            <div className="h-full w-1/3 animate-pulse rounded-full bg-emerald-400" />
+            {progress !== null ? (
+              <div
+                className="h-full rounded-full bg-emerald-400 transition-[width] duration-500"
+                style={{ width: `${progress}%` }}
+              />
+            ) : (
+              <div className="h-full w-1/3 animate-pulse rounded-full bg-emerald-400" />
+            )}
           </div>
           <p className="mt-2 flex items-center gap-2 text-xs text-slate-400">
-            <Loader2 className="size-3.5 animate-spin text-emerald-300" /> {stages[stage]}
+            <Loader2 className="size-3.5 animate-spin text-emerald-300" /> {activeStage}
           </p>
-          <p className="mt-1 text-[11px] text-slate-500">
-            This usually takes 10–40 seconds. Keep this tab open.
-          </p>
+          {job?.retrying && job.error ? (
+            <p className="mt-1 text-[11px] text-amber-200/75">
+              Temporary error; retrying automatically: {job.error}
+            </p>
+          ) : (
+            <p className="mt-1 text-[11px] text-slate-500">
+              {job
+                ? `${Math.round(progress ?? 0)}% · Scanned, handwritten or slow imports continue in the background. Keep this tab open to open Review Studio automatically.`
+                : "This usually takes 10–40 seconds. Keep this tab open."}
+            </p>
+          )}
         </div>
       ) : null}
 
@@ -184,8 +330,9 @@ export function ImportForm() {
 
       <div className="mt-4 flex flex-wrap items-center justify-between gap-2">
         <p className="max-w-md text-[11px] leading-relaxed text-slate-500">
-          Digital text-layer PDFs only. Embedded images (diagrams, figures, logos) and tables are
-          not extracted yet; OCR for scanned or image-only papers is planned for Phase 7.
+          Fast text-layer PDFs open immediately. Scanned, handwritten or slower imports are handed
+          to the background worker and open automatically when ready. Nothing is published until you
+          confirm in Review Studio.
         </p>
         <button
           type="button"
@@ -195,7 +342,7 @@ export function ImportForm() {
           className="inline-flex h-10 items-center gap-2 rounded-lg bg-emerald-400 px-4 text-sm font-semibold text-emerald-950 transition hover:bg-emerald-300 disabled:opacity-50"
         >
           {busy ? <Loader2 className="size-4 animate-spin" /> : <Upload className="size-4" />}
-          {busy ? "Importing…" : "Import PDF"}
+          {busy ? (job ? "Processing…" : "Importing…") : "Import PDF"}
         </button>
       </div>
     </div>

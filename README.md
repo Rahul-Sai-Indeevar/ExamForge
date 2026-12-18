@@ -4,9 +4,9 @@
 
 Upload a PDF of questions and answers → review the parsed questions → publish a timed exam → attempt it anytime → get an automatic score with a full marks breakdown → retake it and see how much you improved → share it publicly, climb the leaderboard, and discover similar tests.
 
-> Status: **Phase 7 — Robust ingestion** complete · Next: **Phase 8 AI test generation**
+> Status: **Phase 7.5 — Ingestion latency & reliability** complete · Next: **Phase 8 AI test generation**
 >
-> Working today: manual test builder, typed/scanned/handwritten PDF import (Gemini structuring and vision, optional OCRmyPDF + Tesseract adapter, heuristic fallback), two-column reading-order reflow, table and embedded-diagram extraction, improved answer-key and missing-key review flow, second-model verification, confidence gating before publish, durable parse-job queue with authenticated worker tick, Review Studio, immutable publish, timed attempts with autosave/resume, section timers and JEE-style review controls, advisory integrity signals, instant scoring, answer review, filtered attempt history, previous/best comparisons, weak-topic detection, score trend charts, section/difficulty/topic bar charts, time donuts, strong/weak section plots, profile analytics with filters and activity heatmaps, public/unlisted/private tests, full-text search with typo tolerance, URL-synced filters, share pages with OpenGraph metadata, sitemap/robots, content-rights attestation, reporting, community ratings, version-scoped per-test plus global leaderboards, and similar-test recommendations on results and public test pages.
+> Working today: manual test builder, typed/scanned/handwritten PDF import (Gemini structuring and vision, optional OCRmyPDF + Tesseract adapter, heuristic fallback), two-column reading-order reflow, table and embedded-diagram extraction, improved answer-key and missing-key review flow, second-model verification, confidence gating before publish, durable parse-job queue with bounded inline import time budget, automatic async import handoff/status polling and authenticated worker tick, Review Studio, immutable publish, timed attempts with autosave/resume, section timers and JEE-style review controls, advisory integrity signals, instant scoring, answer review, filtered attempt history, previous/best comparisons, weak-topic detection, score trend charts, section/difficulty/topic bar charts, time donuts, strong/weak section plots, profile analytics with filters and activity heatmaps, public/unlisted/private tests, full-text search with typo tolerance, URL-synced filters, share pages with OpenGraph metadata, sitemap/robots, content-rights attestation, reporting, community ratings, version-scoped per-test plus global leaderboards, and similar-test recommendations on results and public test pages.
 
 ---
 
@@ -62,12 +62,13 @@ The three layers of the product have very different risk profiles:
 
 ## 2. Product scope
 
-### Delivered (Phases 0–7)
+### Delivered (Phases 0–7.5)
 
 - Email/password sign-in (Google OAuth before public launch).
 - Create a test manually **or** import a PDF: typed text-layer, scanned, handwritten or mixed.
 - Two-column reading order, table-row preservation, embedded figure extraction into private storage, and optional OCRmyPDF + Tesseract OCR before vision fallback.
-- Second-model verification, missing-answer review checklist, low-confidence publish gate and an authenticated DB-backed parse queue for retries.
+- Second-model verification for vision imports, missing-answer review checklist, low-confidence publish gate and an authenticated DB-backed parse queue for retries.
+- Bounded inline time budget: fast text-layer PDFs open Review Studio immediately; scanned/handwritten or over-budget imports return a queued job id, show live progress/retry states and open Review Studio automatically when the worker finishes.
 - Review and fix parsed questions before publishing.
 - Timed attempts: countdown, autosave, resume after reload, server-enforced deadline.
 - Auto-scoring with negative marking, marks split by section / topic / difficulty / question type.
@@ -134,12 +135,17 @@ Browser ── Next.js 15 App Router on Vercel (Hobby)
    │                              extracted figures in private `question-assets`
    │
    └─ POST /api/import
-         parse_jobs queue row (attempts, lease, retry schedule, metrics)
+         parse_jobs queue row (attempts, lease, retry schedule, stage timings)
+         → fast inline path within bounded IMPORT_INLINE_BUDGET_MS
+            ├─ scanned/handwritten or budget exhausted → HTTP 202 jobId
+            │    → upload UI polls GET /api/import/[jobId]
+            └─ typed text-layer finishes inline → draft test → Review Studio
+         background worker pipeline:
          → unpdf text items + page inspection + embedded images
          → two-column reflow + table detection
          → optional OCRmyPDF/Tesseract, else Gemini vision for scanned pages
          → heuristics + Gemini structured JSON (zod-validated)
-         → second-model verification + confidence gate warnings
+         → bounded second-model verification + confidence gate warnings
          → draft test → Review Studio → publish immutable TestVersion
 
 Free cron worker: Cloudflare Worker / external cron → POST /api/jobs/tick
@@ -192,8 +198,8 @@ The project runs at **$0/month** until it proves useful. Every paid dependency h
 | Limit | Reality | Mitigation in this repo |
 | ----- | ------- | ----------------------- |
 | Supabase free: 500 MB DB, 1 GB storage, project pauses after ~7 days idle | Storage is the first wall | Store extracted JSON, not page images; original PDFs in `question-papers` and compressed figure assets in private `question-assets`; 15 MB upload cap; hash-based dedupe |
-| Vercel Hobby: non-commercial, limited cron | Cron is not reliable for jobs | Import route still processes the job inline (sync response preserved), while `parse_jobs` stores retries and `POST /api/jobs/tick` is called by an external free cron |
-| Gemini free tier: RPM/RPD limits, inputs may be used to improve Google products | Rate limits and privacy | One structuring call plus a verification pass for vision papers, deterministic heuristic fallback, explicit disclosure in the upload UI; backoff/retry and per-user daily caps are planned |
+| Vercel Hobby: non-commercial, limited cron | Functions cap at 60 s; cron is not reliable for jobs | Fast text-layer imports run inline within a bounded time budget; scans/handwriting or near-budget work returns HTTP 202 and is drained by `POST /api/jobs/tick` via external free cron |
+| Gemini free tier: RPM/RPD limits, inputs may be used to improve Google products | Rate limits and privacy | One structuring call plus a bounded verification pass for vision papers, transient retries, deterministic heuristic fallback, explicit disclosure in the upload UI; per-user daily caps are planned |
 | No Redis | Rate limiting needs state | Postgres `rate_limits` table; Upstash free tier if needed |
 | Supabase default SMTP: ~2 emails/hour | Signup verification stalls | Email + password with confirmation off during beta; Resend (free 100/day) before public launch |
 | No managed job runner (Trigger.dev is paid beyond free) | Long OCR runs can time out | DB-backed queue with attempt limits, lease expiry and `/api/jobs/tick`; optional Cloudflare Worker cron (`scripts/cloudflare-cron-worker.mjs`) or `npm run worker:tick` |
@@ -272,7 +278,10 @@ Robust-ingestion details:
 - **OCR fallback:** `OCRMYPDF_BIN` enables an optional OCRmyPDF + Tesseract adapter (`OCR_LANGUAGES` controls languages). When unavailable, serverless deployments use Gemini vision, so no native OCR binary is required on Vercel.
 - **Missing answer keys** produce a visible review checklist and missing-answer badges. Guided checks cover every missing answer and every low-confidence question before publish.
 - **Confidence gate:** `REVIEW_CONFIDENCE_THRESHOLD = 0.65`. Questions below it block publish until edited or explicitly confirmed with "Mark reviewed"; editing clears confidence. Manually created questions (`confidence: null`) always pass.
-- **Durable queue:** `parse_jobs` stores attempts, `max_attempts`, lease owner/time and `next_attempt_at`. `processParseJob` claims jobs atomically with stale-lock recovery; `POST /api/jobs/tick` (protected by `CRON_SECRET` or `JOB_WORKER_SECRET`) drains retries. The first upload still runs inline and returns the same sync response as before, so existing clients and E2E keep working.
+- **Durable queue and bounded inline path:** `parse_jobs` stores attempts, `max_attempts`, lease owner/time and `next_attempt_at`. `POST /api/import` validates the PDF, stores it and enqueues a job. Typed text-layer imports run inline within `IMPORT_INLINE_BUDGET_MS` (default 35 s) and return the same synchronous response as before; scanned/handwritten imports or imports approaching the budget return HTTP 202 with a `jobId` instead of risking the 60 s serverless limit. `GET /api/import/[jobId]` exposes owner-scoped progress for the upload UI, which shows queued/processing/retrying states and opens Review Studio automatically when ready.
+- **Recovery and idempotency:** `processParseJob` claims jobs atomically with configurable stale-lease recovery (`PARSE_JOB_STALE_LOCK_MS`, default 120 s), retries retryable failures with exponential backoff, and reuses a `testId` recorded on the job so a draft created just before an interruption is preserved instead of duplicated on retry. `POST /api/jobs/tick` (protected by `CRON_SECRET` or `JOB_WORKER_SECRET`) drains due jobs.
+- **Stage timings:** every job stores per-stage durations in `parse_jobs.metrics.timingsMs`: `downloadMs`, `extractionMs`, `ocrMs`, `structuringMs`, `verificationMs`, `assetsMs`, `draftMs` and `totalMs`, plus handoff reason and inline budget for queue observability.
+- **Bounded verification:** second-model verification runs for vision imports with a per-model timeout (`GEMINI_VERIFY_TIMEOUT_MS`, default 15 s; overall cap up to 45 s). If the primary verifier is unavailable or times out, it falls back to the structuring model when budget remains, otherwise it adds an explicit "verification skipped" warning instead of silently failing. Typed imports take the single structuring call fast path.
 - **Artifacts:** extracted text is stored as JSON; original PDFs stay in `question-papers`; compressed figure assets are uploaded under `question-assets` with server-only access.
 
 Current limits, stated plainly: embedded raster figures are extracted as figure assets, while page-region cropping of vector/scanned diagrams is still a follow-up. The importer requires either readable typed text, OCR output or a configured Gemini key for scans, and every imported draft keeps parser warnings and per-question confidence badges for human review.
@@ -426,6 +435,7 @@ Estimates assume **one developer, ~15–20 h/week**, including tests but excludi
 | 5.5 | **Advanced analytics** | Section/difficulty/topic bars, time donuts, score-vs-accuracy plots, strong/weak signals, filtered profile analytics, favourite topics/sections, activity and topic-difficulty heatmaps | Results and profile explain where marks and time went, and what to practise next | 3–4 d | Complete |
 | 6 | **Recommendations & board polish** | Version-scoped boards, tie/retake/deleted-test hardening, ratings, similar tests on results and test pages | Boards correct under ties and retakes; recommendations are relevant and fast | 1 wk | Complete |
 | 7 | **Robust ingestion** | Scans, handwriting via vision model, two-column/table and embedded image/diagram extraction, verification pass, confidence gating, durable queue, golden eval harness | ≥ 90% answer-key accuracy on typed, ≥ 75% on handwritten; edit rate tracked; migration, report and docs shipped | 2–3 wk | Complete |
+| 7.5 | **Ingestion latency & reliability** | Stage timings in job metrics, bounded inline budget, HTTP 202 async handoff for scans/handwriting/over-budget work, status polling and auto-open Review Studio, bounded vision verification timeouts | Fast text-layer imports stay synchronous; slower imports survive under the 60 s Vercel limit with visible progress/retry states and recorded stage timings | 2–3 d | Complete |
 | 8 | **AI test generation** | Topic → generated test with key + explanations, same review flow | "Generate 20 MCQs on photosynthesis, 30 min" works | 1 wk | Planned |
 | 9 | **Launch hardening** | e2e, load test, rate limits, moderation, a11y, PWA, analytics, privacy notice | Beta checklist signed off | 2 wk | Planned |
 
@@ -434,7 +444,7 @@ Estimates assume **one developer, ~15–20 h/week**, including tests but excludi
 - **M1 — end of Phase 2 (~3 weeks):** demoable "PDF → timed exam → score". The go/no-go moment.
 - **M2 — end of Phase 4 (~5–6 weeks):** private product: create, take, retake, track improvement.
 - **M3 — end of Phase 6:** public library, search, share pages, version-scoped leaderboards, ratings, recommendations and advanced personal analytics live.
-- **M3.5 — end of Phase 7:** robust ingestion live: typed/scanned/handwritten PDFs, reflow, tables, figure assets, verification, review gate and durable queue.
+- **M3.5 — end of Phase 7.5:** robust ingestion live: typed/scanned/handwritten PDFs, reflow, tables, figure assets, verification, review gate, durable queue, bounded inline handoff and status polling.
 - **M4 — end of Phase 9 (~14–16 weeks):** v1.0: AI generation, launch hardening and full E2E coverage.
 
 Phase 2 shipped in this order:
@@ -500,6 +510,14 @@ Phase 7 shipped in this order:
 5. Review Studio checklist, import summary badges, missing-answer/low-confidence markers, "Mark reviewed" clearing, figure previews and the server-enforced publish gate.
 6. Golden-corpus generator and eval runner (36 PDFs / 120 questions), committed metrics report at `docs/ingestion-eval-report.md`, and updated docs/roadmap.
 
+Phase 7.5 shipped in this order:
+
+1. Bounded inline import budget (`handoff.ts`) with deadline-aware Gemini timeouts/retries and immediate background handoff for scanned/handwritten or over-budget imports.
+2. Stage timing capture persisted in `parse_jobs.metrics.timingsMs` for download, extraction, OCR, structuring, verification, assets, draft creation and total time.
+3. Owner-scoped `GET /api/import/[jobId]` status endpoint, upload UI polling/progress/retrying states and automatic Review Studio navigation; draft `testId` reuse preserves partial drafts across retries.
+4. Faster typed fast path (single structuring call) plus bounded vision verification with explicit timeout/fallback warnings and configurable stale-lease recovery.
+5. Unit tests for handoff budget helpers, timing assertions in `verify:import`, and `verify:async-import` browser/worker coverage for queue handoff and polling.
+
 ---
 
 ## 12. Repository layout
@@ -555,7 +573,8 @@ npm run dev                           # http://localhost:3000
 | `npm run env:check` | Validate env shapes, ping Auth, the Admin API and Postgres — prints no secrets |
 | `npm run verify:auth` | Create/check/delete a temporary user to prove the signup trigger and cascade |
 | `npm run verify:login` | Browser test of login → dashboard → sign out (needs `npm run dev` running) |
-| `npm run verify:import` | Browser test of typed PDF → import API → parser/Gemini → Review Studio (needs `npm run dev`) |
+| `npm run verify:import` | Browser test of typed PDF → import API → parser/Gemini → Review Studio, including stage timing metrics (needs `npm run dev`) |
+| `npm run verify:async-import` | Browser/worker test of scanned upload → HTTP 202 queue handoff → status polling → `jobs/tick` → Review Studio, plus budget handoff overrides (needs `npm run dev` and `npm run golden:generate`) |
 | `npm run golden:generate` | Regenerate the 36 golden PDF fixtures under `eval/golden-corpus/` |
 | `npm run eval:golden` | Run the real ingestion pipeline against the golden corpus and write `docs/ingestion-eval-report.md` (uses `GEMINI_API_KEY` for vision cases when present) |
 | `npm run worker:tick` | Call `POST /api/jobs/tick` on `APP_URL` with `CRON_SECRET` to drain retries (optional arg for limit) |
@@ -591,7 +610,10 @@ Copy `.env.example` to `apps/web/.env.local` for the Next app, and to `.env` for
 | `DATABASE_URL` | DB | Drizzle CLI, server | Supabase pooled URI (`*.pooler.supabase.com:6543`, `postgres.<project-ref>` user, `?sslmode=require`); the direct `db.<project-ref>.supabase.co:5432` host is IPv6-only and may time out |
 | `GEMINI_API_KEY` | Parsing | server | Google AI Studio key (free tier). Required for scanned/handwritten vision unless OCR provides usable text |
 | `GEMINI_MODEL` | Optional | server | Defaults to `gemini-3.5-flash-lite` |
-| `GEMINI_VERIFY_MODEL` | Optional | server | Second-model verification model for AI/vision output; defaults to `gemini-3.5-flash` (falls back to the structuring model) |
+| `GEMINI_VERIFY_MODEL` | Optional | server | Second-model verification model for vision output; defaults to `gemini-3.5-flash` (falls back to the structuring model) |
+| `GEMINI_VERIFY_TIMEOUT_MS` | Optional | server | Per-model verification timeout in ms (default `15000`, clamped `5000`–`45000`); overall cap is twice this value, max `45000` |
+| `IMPORT_INLINE_BUDGET_MS` | Optional | server | Inline upload budget before handing work to the queue (default `35000`, clamped `1000`–`45000`); keep below the 60 s Vercel Hobby limit |
+| `PARSE_JOB_STALE_LOCK_MS` | Optional | server | Stale parse-job lease timeout in ms (default `120000`, clamped `60000`–`1800000`) |
 | `OCRMYPDF_BIN` | Optional | server | Path to OCRmyPDF binary; enables optional offline OCR before vision fallback |
 | `OCR_LANGUAGES` | Optional | server | Tesseract language list passed to OCRmyPDF, defaults to `eng` |
 | `CRON_SECRET` / `JOB_WORKER_SECRET` | Worker | server | Shared bearer secret for `POST /api/jobs/tick`; either name is accepted |
@@ -621,7 +643,7 @@ Row Level Security policies live in `packages/db/sql/rls.sql` because they are t
 ## 16. Quality gates
 
 - **Unit tests (Vitest):** scoring, negative marking, multi-select partial credit, numeric tolerance, breakdown aggregation, parser heuristics including fill-in-the-blank and expanded answer-key formats, two-column layout reflow, table detection/preservation, ingestion review-gate helpers, eval aggregation, section windows and deadline boundaries, editor validation, answer normalisation, improvement/regression deltas, per-topic comparisons, weak-topic detection, advanced section/difficulty/profile analytics, activity and topic-difficulty heatmap aggregation, analytics filter parsing, discovery filter parsing and duration/question-count buckets, leaderboard tie/retake ordering and recommendation scoring/exclusions/smoothed ratings.
-- **Integration:** RLS policies (a user must not read another user's private test or answers), plus `verify:auth` and `verify:import` scripts that create and clean up temporary users, storage objects and rows. `verify:import` imports both an MCQ paper and a fill-in-the-blank paper, and accepts the heuristic fallback when Gemini is temporarily unavailable.
+- **Integration:** RLS policies (a user must not read another user's private test or answers), plus `verify:auth`, `verify:import` and `verify:async-import` scripts that create and clean up temporary users, storage objects and rows. `verify:import` imports both an MCQ paper and a fill-in-the-blank paper and checks recorded stage timings; `verify:async-import` proves scanned and budget-exhausted uploads return a queued job id, poll status and open Review Studio after a worker tick.
 - **E2E (Playwright):** landing/auth pages, public discovery/leaderboard rendering, and the critical path `create → publish → attempt → retake → compare → analytics → publish publicly → discover → leaderboard`. It covers the submit lock overlay and frozen timer, JEE review controls, mark persistence, comparison deltas, results section/difficulty charts, filtered profile analytics, history filters, similar-test recommendations, community ratings, version-scoped leaderboards after a second publish, public search, dynamic OG images, leaderboard updates after grading and a non-owner report submission. The typed-PDF import path has a dedicated browser script.
 - **Ingestion evaluation:** `npm run eval:golden` runs the 36-PDF / 120-question golden corpus through the real extraction and parsing pipeline and writes `docs/ingestion-eval-report.md` with recall/precision/F1, answer-key accuracy, edit-rate proxy, review-gate/verifier flags and per-case diagnostics. CI runs the deterministic unit suites; run the eval before and after prompt/parser/model changes.
 - **CI:** `typecheck → lint → test → build` on every push and PR.
@@ -688,6 +710,8 @@ No feature is "done" without at least one automated test on its core rule.
 | 2026-12-17 | **Publish gate threshold is 0.65 and editing/confirming clears confidence** | Low-confidence imports require explicit review or editing; manually created questions (`confidence: null`) are never blocked |
 | 2026-12-17 | **Figure assets live in a private `question-assets` bucket** | Storage paths are persisted in `questions.image_url`; server-generated signed URLs keep answer content and diagrams non-public and short-lived |
 | 2026-12-17 | **Durable DB queue with an inline fast path** | Keeps synchronous upload responses and existing E2E stable while adding leases, attempt limits, retry scheduling and a free cron-fed `jobs/tick` worker; Trigger.dev stays deferred |
+| 2026-12-18 | **Bounded inline budget with HTTP 202 import handoff** | Vercel Hobby functions cap at 60 s; the upload request finishes fast text-layer imports synchronously and returns a queued job id for scanned/handwritten or over-budget work, while status polling opens Review Studio automatically |
+| 2026-12-18 | **Vision-only bounded second-model verification** | Typed imports avoid an unnecessary extra model round-trip; vision verification has explicit per-model/overall timeouts with fallback/skip warnings and still never overwrites answers |
 
 ---
 

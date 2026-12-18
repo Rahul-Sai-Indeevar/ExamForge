@@ -38,12 +38,13 @@ export default async function ImportPage() {
           Import a question paper
         </h1>
         <p className="mt-1 max-w-2xl text-sm text-slate-400">
-          Upload a typed PDF and ExamForge extracts the text, structures the questions with Gemini,
-          and opens the Review Studio with a draft. Nothing is published until you confirm.
+          Upload a typed, scanned or handwritten PDF. ExamForge extracts the text and figures,
+          structures the questions with Gemini when configured, and opens the Review Studio with a
+          draft. Nothing is published until you confirm.
         </p>
         <p className="mt-2 max-w-2xl text-xs text-amber-200/75">
-          Parsed text is sent to Google&apos;s free Gemini tier, which may use inputs to improve its
-          products. Upload only papers you have the right to share.
+          Parsed text and page images are sent to Google&apos;s free Gemini tier, which may use
+          inputs to improve its products. Upload only papers you have the right to share.
         </p>
       </div>
 
@@ -55,23 +56,28 @@ export default async function ImportPage() {
           <ul className="space-y-2 text-xs text-slate-400">
             <li className="flex gap-2">
               <CheckCircle2 className="mt-0.5 size-3.5 shrink-0 text-emerald-400" />
-              Digital PDFs with a real text layer (Word, LaTeX, most board papers).
+              Typed PDFs with a text layer, including two-column layouts, tables and embedded
+              figures.
             </li>
             <li className="flex gap-2">
               <CheckCircle2 className="mt-0.5 size-3.5 shrink-0 text-emerald-400" />
-              Numbered questions with A–D / A–H options and an answer-key section.
+              Scanned and handwritten pages read with Gemini vision, with optional
+              OCRmyPDF/Tesseract.
             </li>
             <li className="flex gap-2">
               <CheckCircle2 className="mt-0.5 size-3.5 shrink-0 text-emerald-400" />
-              Numeric and short-answer keys, marks such as [2 marks], and durations.
+              Answer-key parsing, missing-answer checks, second-model verification and a
+              low-confidence review gate before publishing.
+            </li>
+            <li className="flex gap-2">
+              <CheckCircle2 className="mt-0.5 size-3.5 shrink-0 text-emerald-400" />
+              Slow or scanned imports continue in the background queue and open Review Studio when
+              ready.
             </li>
             <li className="flex gap-2 text-slate-500">
-              <XCircle className="mt-0.5 size-3.5 shrink-0 text-red-400" />
-              Scanned / handwritten PDFs (planned after the typed-PDF pipeline is solid).
-            </li>
-            <li className="flex gap-2 text-slate-500">
-              <XCircle className="mt-0.5 size-3.5 shrink-0 text-red-400" />
-              Two-column layouts and diagrams are best checked manually in review.
+              <XCircle className="mt-0.5 size-3.5 shrink-0 text-amber-400" />
+              Vector/scanned diagram page-region cropping is still a follow-up; embedded figures are
+              extracted and shown in review.
             </li>
           </ul>
 
@@ -120,7 +126,11 @@ export default async function ImportPage() {
                   <p className="mt-0.5 text-xs text-slate-500">
                     {formatDateTime(job.createdAt)}
                     {job.pageCount ? ` · ${job.pageCount} pages` : ""}
-                    {job.error ? ` · ${job.error.slice(0, 120)}` : ` · ${job.stage}`}
+                    {job.error
+                      ? ` · ${job.error.slice(0, 120)}`
+                      : job.status === "ready"
+                        ? ""
+                        : ` · ${job.stage} (${job.progress}%)`}
                   </p>
                 </div>
 
