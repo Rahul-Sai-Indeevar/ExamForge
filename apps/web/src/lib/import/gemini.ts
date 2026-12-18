@@ -1,19 +1,86 @@
 import "server-only";
 
-import { GoogleGenAI, Type, type GenerateContentConfig, type Schema } from "@google/genai";
+import {
+  GoogleGenAI,
+  Type,
+  type GenerateContentConfig,
+  type GenerateContentParameters,
+  type GenerateContentResponse,
+  type Schema,
+} from "@google/genai";
 import { z } from "zod";
-import type {
-  Difficulty,
-  ParsedDocument,
-  ParsedQuestion,
-  QuestionOption,
-  QuestionType,
+import {
+  mergeVerification,
+  type Difficulty,
+  type ParsedDocument,
+  type ParsedQuestion,
+  type PdfPageText,
+  type QuestionOption,
+  type QuestionType,
+  type VerificationSummary,
 } from "@examforge/core";
-import type { PdfPageText } from "@examforge/core";
 
 const MODEL = process.env.GEMINI_MODEL ?? "gemini-3.5-flash-lite";
+const VERIFY_MODEL = process.env.GEMINI_VERIFY_MODEL ?? "gemini-3.5-flash";
 const MAX_INPUT_CHARS = 90_000;
+const MAX_VERIFY_CHARS = 60_000;
+const MAX_VISION_PAGES = 24;
+const MAX_DIAGRAM_PARTS = 16;
+const MAX_VERIFY_IMAGES = 16;
+const GEMINI_REQUEST_TIMEOUT_MS = 90_000;
 const ALPHABET = "ABCDEFGH".split("");
+
+function isTransientGeminiError(error: unknown): boolean {
+  const text = error instanceof Error ? error.message : JSON.stringify(error);
+  return /\b(?:429|500|502|503|504|UNAVAILABLE|RESOURCE_EXHAUSTED|INTERNAL|DEADLINE_EXCEEDED|high demand)\b/i.test(
+    text,
+  );
+}
+
+function wait(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+async function generateContentWithRetry(
+  ai: GoogleGenAI,
+  params: GenerateContentParameters,
+  attempts = 2,
+): Promise<GenerateContentResponse> {
+  let lastError: unknown;
+  for (let attempt = 0; attempt < attempts; attempt += 1) {
+    try {
+      return await ai.models.generateContent(params);
+    } catch (error) {
+      lastError = error;
+      if (attempt >= attempts - 1 || !isTransientGeminiError(error)) throw error;
+      await wait(1500 * (attempt + 1));
+    }
+  }
+  throw lastError;
+}
+
+export type DocumentMode = "typed" | "scanned" | "handwritten" | "mixed";
+
+export interface VisionPageImage {
+  pageNumber: number;
+  data: Uint8Array;
+  mimeType: "image/jpeg" | "image/png";
+}
+
+export interface DiagramInput {
+  key: string;
+  pageNumber: number;
+  width: number;
+  height: number;
+  data: Uint8Array;
+}
+
+export interface StructureFeatures {
+  pageCount: number;
+  mode: DocumentMode;
+  visionPages: VisionPageImage[];
+  diagrams: DiagramInput[];
+}
 
 const aiQuestionSchema = z.object({
   number: z.union([z.string(), z.number()]).transform((value) => String(value)),
@@ -37,12 +104,27 @@ const aiQuestionSchema = z.object({
   marks: z.number().min(0).max(100).optional(),
   sourcePage: z.number().int().min(1).max(10_000).optional(),
   confidence: z.number().min(0).max(1).optional(),
+  tableText: z.string().max(8000).optional(),
+  imageRefs: z.array(z.string().max(120)).max(6).optional(),
 });
 
 const aiDocumentSchema = z.object({
   title: z.string().max(200).optional(),
   durationMinutes: z.number().int().min(1).max(600).optional(),
+  documentType: z.enum(["typed", "scanned", "handwritten", "mixed"]).optional(),
   questions: z.array(aiQuestionSchema).min(1),
+});
+
+const verificationIssueSchema = z.object({
+  number: z.union([z.string(), z.number()]).transform((value) => String(value)),
+  kind: z.enum(["answer_mismatch", "missing_answer", "option_mismatch", "question_mismatch"]),
+  severity: z.enum(["warning", "error"]),
+  message: z.string().min(1).max(1500),
+  suggestedAnswer: z.string().max(500).optional(),
+});
+
+const verificationSchema = z.object({
+  issues: z.array(verificationIssueSchema).max(300).default([]),
 });
 
 export interface StructuredDocument {
@@ -78,6 +160,11 @@ const questionResponseSchema: Schema = {
     marks: { type: Type.NUMBER },
     sourcePage: { type: Type.INTEGER },
     confidence: { type: Type.NUMBER },
+    tableText: { type: Type.STRING },
+    imageRefs: {
+      type: Type.ARRAY,
+      items: { type: Type.STRING },
+    },
   },
   required: ["number", "type", "prompt", "options", "correctAnswer"],
 };
@@ -87,10 +174,37 @@ const documentResponseSchema: Schema = {
   properties: {
     title: { type: Type.STRING },
     durationMinutes: { type: Type.INTEGER },
+    documentType: { type: Type.STRING, enum: ["typed", "scanned", "handwritten", "mixed"] },
     questions: { type: Type.ARRAY, items: questionResponseSchema },
   },
   required: ["questions"],
 };
+
+const verificationResponseSchema: Schema = {
+  type: Type.OBJECT,
+  properties: {
+    issues: {
+      type: Type.ARRAY,
+      items: {
+        type: Type.OBJECT,
+        properties: {
+          number: { type: Type.STRING },
+          kind: {
+            type: Type.STRING,
+            enum: ["answer_mismatch", "missing_answer", "option_mismatch", "question_mismatch"],
+          },
+          severity: { type: Type.STRING, enum: ["warning", "error"] },
+          message: { type: Type.STRING },
+          suggestedAnswer: { type: Type.STRING },
+        },
+        required: ["number", "kind", "severity", "message"],
+      },
+    },
+  },
+  required: ["issues"],
+};
+
+type ContentPart = { text: string } | { inlineData: { mimeType: string; data: string } };
 
 function splitLabels(answer: string): string[] {
   return answer
@@ -121,6 +235,7 @@ function normaliseAiQuestion(
   raw: z.infer<typeof aiQuestionSchema>,
   pageCount: number,
   warnings: string[],
+  validDiagramKeys: Set<string>,
 ): ParsedQuestion {
   const number = raw.number.trim() || "?";
   let type: QuestionType = raw.type;
@@ -209,10 +324,17 @@ function normaliseAiQuestion(
     0.98,
   );
 
+  const tableText = raw.tableText?.trim();
+  const promptBase = raw.prompt.trim();
+  const prompt =
+    tableText && !promptBase.includes(tableText) ? `${promptBase}\n\n${tableText}` : promptBase;
+
+  const matchedDiagram = (raw.imageRefs ?? []).find((key) => validDiagramKeys.has(key));
+
   return {
     number,
     type,
-    prompt: raw.prompt.trim(),
+    prompt,
     options,
     correctLabels,
     correctAnswer,
@@ -224,36 +346,57 @@ function normaliseAiQuestion(
     confidence: Number(confidence.toFixed(2)),
     sourcePage:
       raw.sourcePage && raw.sourcePage >= 1 && raw.sourcePage <= pageCount ? raw.sourcePage : 1,
+    imageUrl: matchedDiagram ? `asset:${matchedDiagram}` : undefined,
   };
 }
 
-function buildPrompt(pages: PdfPageText[], heuristic: ParsedDocument) {
-  let text = pages.map((page) => `--- PAGE ${page.pageNumber} ---\n${page.text}`).join("\n\n");
+interface PromptBundle {
+  prompt: string;
+  truncated: boolean;
+  omittedVisionPages: number;
+  omittedDiagrams: number;
+}
 
+function buildStructuringPrompt(
+  pages: PdfPageText[],
+  heuristic: ParsedDocument,
+  features: StructureFeatures,
+): PromptBundle {
+  let text = pages.map((page) => `--- PAGE ${page.pageNumber} ---\n${page.text}`).join("\n\n");
   let truncated = false;
   if (text.length > MAX_INPUT_CHARS) {
     text = text.slice(0, MAX_INPUT_CHARS);
     truncated = true;
   }
 
+  const sentVisionPages = features.visionPages.slice(0, MAX_VISION_PAGES);
+  const omittedVisionPages = Math.max(0, features.visionPages.length - sentVisionPages.length);
+  const sentDiagrams = features.diagrams.slice(0, MAX_DIAGRAM_PARTS);
+  const omittedDiagrams = Math.max(0, features.diagrams.length - sentDiagrams.length);
+
   const hint = [
     heuristic.title ? `Detected title: ${heuristic.title}` : null,
     heuristic.durationMinutes ? `Detected duration: ${heuristic.durationMinutes} minutes` : null,
     `Heuristic parser detected ${heuristic.questions.length} question(s).`,
+    features.mode === "typed"
+      ? "The PDF has a readable text layer."
+      : "Some or all pages are scanned or handwritten; use the page images as the authoritative source for those pages.",
   ]
     .filter(Boolean)
     .join("\n");
 
-  return {
-    truncated,
-    prompt: `You convert exam question papers into strict JSON for a mock-test app.
+  const diagramKeys = sentDiagrams.map(
+    (diagram) => `${diagram.key} (page ${diagram.pageNumber}, ${diagram.width}x${diagram.height})`,
+  );
+
+  const prompt = `You convert exam question papers (typed, scanned or handwritten) into strict JSON for a mock-test app.
 
 TASK
-Extract every numbered question and any options from the PDF text below. Map the answer key to the question, including answers written directly after a question.
+Extract every numbered question and any options from the PDF text and page images below. Map the answer key to the question, including answers written directly after a question.
 
 RULES
-- Use only content present in the text. Never invent questions, options, answers or explanations.
-- Preserve the original wording, numbers, units and symbols as plain text.
+- Use only content present in the text or images. Never invent questions, options, answers or explanations.
+- Preserve the original wording, numbers, units, symbols, equations and tables as plain text.
 - Remove page headers, footers, page numbers and inline "Answer:" / "Ans:" labels from the question text.
 - A paper may have no options at all. For fill-in-the-blank, one-line answers, definitions or explanations, use short_answer and return an empty options array.
 - Type must be one of: single_choice, multi_choice, true_false, numeric, short_answer.
@@ -266,33 +409,187 @@ RULES
 - sourcePage is the PAGE number containing the question.
 - confidence is 0-1: how certain you are about the question, options and answer.
 - Keep the number of questions equal to the paper. Do not merge or split questions.
+- If a question contains a table, return the table as pipe-delimited rows in tableText (for example "| x | y |\\n| 1 | 2 |") and do not duplicate it in prompt.
+- If a question depends on a diagram/figure, return the matching diagram key(s) from the DIAGRAM KEYS list in imageRefs. Use only listed keys. If no diagram key matches, return [].
+- For handwritten pages, transcribe faithfully and lower confidence for unclear words or symbols. Do not silently normalize numbers or units.
+- documentType must be one of: typed, scanned, handwritten, mixed.
 
 ${hint}
 
+${diagramKeys.length > 0 ? `DIAGRAM KEYS\n${diagramKeys.join("\n")}\n` : ""}
+${omittedVisionPages > 0 ? `Note: ${omittedVisionPages} vision page(s) were omitted because the PDF is too long. Mention uncertainty in confidence.\n` : ""}
+${omittedDiagrams > 0 ? `Note: ${omittedDiagrams} diagram image(s) were omitted from this request.\n` : ""}
+
 PDF TEXT
-${text}`,
+${text}`;
+
+  return { prompt, truncated, omittedVisionPages, omittedDiagrams };
+}
+
+function inlineImagePart(data: Uint8Array, mimeType: string): ContentPart {
+  return {
+    inlineData: {
+      mimeType,
+      data: Buffer.from(data).toString("base64"),
+    },
   };
 }
 
+function buildStructureParts(bundle: PromptBundle, features: StructureFeatures): ContentPart[] {
+  const parts: ContentPart[] = [{ text: bundle.prompt }];
+
+  features.visionPages.slice(0, MAX_VISION_PAGES).forEach((page) => {
+    parts.push({ text: `\n--- PAGE ${page.pageNumber} IMAGE ---` });
+    parts.push(inlineImagePart(page.data, page.mimeType));
+  });
+
+  features.diagrams.slice(0, MAX_DIAGRAM_PARTS).forEach((diagram) => {
+    parts.push({
+      text: `\n--- DIAGRAM ${diagram.key} (page ${diagram.pageNumber}) ---`,
+    });
+    parts.push(inlineImagePart(diagram.data, "image/png"));
+  });
+
+  parts.push({ text: "\nReturn the structured JSON now." });
+  return parts;
+}
+
+function parseJsonText(text: string): unknown {
+  try {
+    return JSON.parse(text);
+  } catch {
+    const cleaned = text
+      .replace(/^```(?:json)?/i, "")
+      .replace(/```$/i, "")
+      .trim();
+    return JSON.parse(cleaned);
+  }
+}
+
+function verifyPrompt(pages: PdfPageText[], document: ParsedDocument, hasVision: boolean): string {
+  let text = pages.map((page) => `--- PAGE ${page.pageNumber} ---\n${page.text}`).join("\n\n");
+  if (text.length > MAX_VERIFY_CHARS) text = text.slice(0, MAX_VERIFY_CHARS);
+
+  const questions = document.questions.map((question) => ({
+    number: question.number,
+    type: question.type,
+    prompt: question.prompt,
+    options: question.options,
+    correctAnswer: question.correctAnswer,
+    sourcePage: question.sourcePage,
+  }));
+
+  return `You are an independent second-model verifier for an exam-ingestion pipeline.
+
+Audit the extracted questions below against the source PDF text${hasVision ? " and page images" : ""}.
+Focus on:
+1. Correct answer key mapping (answer labels, numeric answers, short answers).
+2. Option labels/order and question type.
+3. Missing or misread questions, tables or numbers.
+
+Return ONLY real discrepancies as issues. Use severity "error" for a wrong/missing answer or wrong options, and "warning" for minor transcription uncertainty. For an answer mismatch, provide suggestedAnswer using the same format as correctAnswer. If everything matches, return {"issues": []}. Do not invent issues.
+
+EXTRACTED QUESTIONS
+${JSON.stringify(questions)}
+
+SOURCE TEXT
+${text}`;
+}
+
+async function verifyDocument(
+  pages: PdfPageText[],
+  document: ParsedDocument,
+  features: StructureFeatures,
+): Promise<VerificationSummary> {
+  const apiKey = process.env.GEMINI_API_KEY;
+  if (!apiKey) throw new Error("Gemini is not configured.");
+
+  const ai = new GoogleGenAI({
+    apiKey,
+    httpOptions: { timeout: GEMINI_REQUEST_TIMEOUT_MS },
+  });
+  const visionPages = features.visionPages.slice(0, MAX_VERIFY_IMAGES);
+  const parts: ContentPart[] = [{ text: verifyPrompt(pages, document, visionPages.length > 0) }];
+
+  visionPages.forEach((page) => {
+    parts.push({ text: `\n--- PAGE ${page.pageNumber} IMAGE ---` });
+    parts.push(inlineImagePart(page.data, page.mimeType));
+  });
+
+  const config: GenerateContentConfig = {
+    responseMimeType: "application/json",
+    responseSchema: verificationResponseSchema,
+    temperature: 0,
+    maxOutputTokens: 4096,
+  };
+
+  const call = async (model: string) => {
+    const response = await generateContentWithRetry(ai, {
+      model,
+      contents: [{ role: "user", parts }],
+      config,
+    });
+    const text = response.text;
+    if (!text) throw new Error("Verifier returned an empty response.");
+    const parsed = verificationSchema.safeParse(parseJsonText(text));
+    if (!parsed.success) {
+      throw new Error(`Verifier response did not match schema: ${parsed.error.message}`);
+    }
+    const issues = parsed.data.issues.map((issue) => ({
+      ...issue,
+      number: issue.number.trim(),
+    }));
+    return {
+      model,
+      checked: document.questions.length,
+      discrepancies: issues.length,
+      issues,
+    } satisfies VerificationSummary;
+  };
+
+  try {
+    return await call(VERIFY_MODEL);
+  } catch (error) {
+    if (VERIFY_MODEL !== MODEL) {
+      try {
+        return await call(MODEL);
+      } catch {
+        // Fall through to the original error below.
+      }
+    }
+    throw error;
+  }
+}
+
 function heuristicFallback(heuristic: ParsedDocument, extraWarnings: string[]): StructuredDocument {
+  const warnings = [...extraWarnings, ...heuristic.warnings];
   return {
     document: {
       ...heuristic,
-      warnings: [...extraWarnings, ...heuristic.warnings],
+      warnings,
     },
     provider: "heuristic",
-    warnings: [...extraWarnings, ...heuristic.warnings],
+    warnings,
   };
 }
 
 /**
- * Use Gemini to structure the extracted text, then fall back to the pure
- * heuristic parser on any failure. The review step is always mandatory.
+ * Use Gemini to structure extracted text plus optional scanned/handwritten page
+ * images and diagram images, then run a second-model verification pass. Any
+ * failure falls back to the pure heuristic parser when possible.
  */
 export async function structureWithGemini(
   pages: PdfPageText[],
   heuristic: ParsedDocument,
+  featureInput: Partial<StructureFeatures> = {},
 ): Promise<StructuredDocument> {
+  const features: StructureFeatures = {
+    pageCount: featureInput.pageCount ?? pages.length,
+    mode: featureInput.mode ?? "typed",
+    visionPages: featureInput.visionPages ?? [],
+    diagrams: featureInput.diagrams ?? [],
+  };
+
   const apiKey = process.env.GEMINI_API_KEY;
   if (!apiKey) {
     return heuristicFallback(heuristic, [
@@ -300,10 +597,14 @@ export async function structureWithGemini(
     ]);
   }
 
-  const { prompt, truncated } = buildPrompt(pages, heuristic);
+  const bundle = buildStructuringPrompt(pages, heuristic, features);
+  const parts = buildStructureParts(bundle, features);
 
   try {
-    const ai = new GoogleGenAI({ apiKey });
+    const ai = new GoogleGenAI({
+      apiKey,
+      httpOptions: { timeout: GEMINI_REQUEST_TIMEOUT_MS },
+    });
     const config: GenerateContentConfig = {
       responseMimeType: "application/json",
       responseSchema: documentResponseSchema,
@@ -311,27 +612,16 @@ export async function structureWithGemini(
       maxOutputTokens: 16_384,
     };
 
-    const response = await ai.models.generateContent({
+    const response = await generateContentWithRetry(ai, {
       model: MODEL,
-      contents: prompt,
+      contents: [{ role: "user", parts }],
       config,
     });
 
     const text = response.text;
     if (!text) throw new Error("Gemini returned an empty response.");
 
-    let json: unknown;
-    try {
-      json = JSON.parse(text);
-    } catch {
-      const cleaned = text
-        .replace(/^```(?:json)?/i, "")
-        .replace(/```$/i, "")
-        .trim();
-      json = JSON.parse(cleaned);
-    }
-
-    const parsed = aiDocumentSchema.safeParse(json);
+    const parsed = aiDocumentSchema.safeParse(parseJsonText(text));
     if (!parsed.success) {
       throw new Error(`Gemini response did not match the expected schema: ${parsed.error.message}`);
     }
@@ -344,14 +634,25 @@ export async function structureWithGemini(
     }
 
     const warnings: string[] = [];
-    if (truncated) {
+    if (bundle.truncated) {
       warnings.push(
-        "The PDF was long, so only the first part was sent to Gemini. Check for missing questions.",
+        "The PDF was long, so only the first part of the text was sent to Gemini. Check for missing questions.",
+      );
+    }
+    if (bundle.omittedVisionPages > 0) {
+      warnings.push(
+        `${bundle.omittedVisionPages} scanned/handwritten page(s) were not sent to Gemini because the paper is too long. Check for missing questions.`,
+      );
+    }
+    if (bundle.omittedDiagrams > 0) {
+      warnings.push(
+        `${bundle.omittedDiagrams} diagram image(s) were not sent to Gemini for matching. Attach any missing figures in review.`,
       );
     }
 
+    const validDiagramKeys = new Set(features.diagrams.map((diagram) => diagram.key));
     const questions = parsed.data.questions.map((question) =>
-      normaliseAiQuestion(question, pages.length, warnings),
+      normaliseAiQuestion(question, features.pageCount, warnings, validDiagramKeys),
     );
 
     if (heuristic.questions.length > 0 && questions.length < heuristic.questions.length) {
@@ -369,20 +670,53 @@ export async function structureWithGemini(
       warnings.push(`${missing} question(s) are missing an answer key entry.`);
     }
 
+    const usedVision = features.visionPages.length > 0;
     warnings.unshift(
-      "Structured with Gemini from the PDF text layer. Verify every question and answer before publishing.",
+      usedVision
+        ? `Structured with Gemini from ${features.visionPages.length} vision page(s) of scanned/handwritten content. Verify every question and answer before publishing.`
+        : "Structured with Gemini from the PDF text layer. Verify every question and answer before publishing.",
     );
 
-    const document: ParsedDocument = {
+    let document: ParsedDocument = {
       title: parsed.data.title?.trim() || heuristic.title,
       subject: heuristic.subject,
       examType: heuristic.examType,
       durationMinutes: parsed.data.durationMinutes ?? heuristic.durationMinutes,
       questions,
       warnings,
+      meta: {
+        ...heuristic.meta,
+        mode: parsed.data.documentType ?? features.mode,
+        structureModel: MODEL,
+        tableCount: heuristic.meta?.tableCount ?? 0,
+        visualPageCount: features.visionPages.length,
+      },
     };
 
-    return { document, provider: "gemini", warnings };
+    if (questions.length > 0) {
+      try {
+        const verification = await verifyDocument(pages, document, features);
+        document = mergeVerification(document, verification);
+        document.meta = {
+          ...document.meta,
+          verifierModel: verification.model,
+        };
+        if (verification.discrepancies > 0) {
+          document.warnings = [
+            `Second-model verification (${verification.model}) flagged ${verification.discrepancies} discrepancy${verification.discrepancies === 1 ? "" : "ies"}; those questions need review before publishing.`,
+            ...document.warnings,
+          ];
+        }
+      } catch (error) {
+        const message = error instanceof Error ? error.message : "Unknown verifier error";
+        document.warnings = [
+          ...document.warnings,
+          `Second-model verification was skipped (${message.slice(0, 180)}). Review answers carefully.`,
+        ];
+      }
+    }
+
+    return { document, provider: "gemini", warnings: document.warnings };
   } catch (error) {
     const message = error instanceof Error ? error.message : "Unknown Gemini error";
     console.error("Gemini structuring failed:", message);
@@ -391,3 +725,5 @@ export async function structureWithGemini(
     ]);
   }
 }
+
+export const GEMINI_MODELS = { structure: MODEL, verify: VERIFY_MODEL } as const;

@@ -27,6 +27,7 @@ export function createDefaultQuestion(sectionKey: string) {
     negativeMarks: 0,
     sourcePage: null,
     confidence: null,
+    imageUrl: "",
   };
 }
 

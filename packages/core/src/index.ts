@@ -6,3 +6,7 @@ export * from "./sections";
 export * from "./analytics";
 export * from "./leaderboards";
 export * from "./recommendations";
+export * from "./layout";
+export * from "./tables";
+export * from "./ingestion";
+export * from "./eval";

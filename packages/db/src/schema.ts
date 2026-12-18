@@ -413,6 +413,12 @@ export const parseJobs = pgTable(
     pageCount: integer("page_count"),
     extracted: jsonb("extracted").$type<ParsedDocument | null>(),
     error: text("error"),
+    attempts: integer("attempts").notNull().default(0),
+    maxAttempts: integer("max_attempts").notNull().default(3),
+    lockedAt: timestamp("locked_at", { withTimezone: true }),
+    lockedBy: varchar("locked_by", { length: 80 }),
+    nextAttemptAt: timestamp("next_attempt_at", { withTimezone: true }).defaultNow(),
+    metrics: jsonb("metrics").$type<Record<string, unknown> | null>(),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
@@ -420,6 +426,7 @@ export const parseJobs = pgTable(
     index("parse_jobs_user_idx").on(table.userId, table.createdAt),
     index("parse_jobs_hash_idx").on(table.fileHash),
     index("parse_jobs_status_idx").on(table.status),
+    index("parse_jobs_queue_idx").on(table.status, table.nextAttemptAt, table.createdAt),
   ],
 );
 

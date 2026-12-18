@@ -25,6 +25,9 @@
     "verify:auth": "node --env-file=.env scripts/verify-auth.mjs",
     "verify:login": "node --env-file=.env scripts/verify-login-ui.mjs",
     "verify:import": "node --env-file=.env scripts/verify-import.mjs",
+    "golden:generate": "tsx scripts/generate-golden-corpus.ts",
+    "eval:golden": "node --conditions=react-server --env-file-if-exists=.env --import tsx scripts/eval-golden.ts",
+    "worker:tick": "node --env-file-if-exists=.env scripts/worker-tick.mjs",
     "db:generate": "npm run db:generate --workspace @examforge/db",
     "db:migrate": "npm run db:migrate --workspace @examforge/db",
     "db:setup": "node --env-file=.env scripts/apply-sql.mjs packages/db/sql/auth-trigger.sql packages/db/sql/rls.sql packages/db/sql/storage.sql packages/db/sql/phase5-discovery.sql"
@@ -34,6 +37,7 @@
     "pdf-lib": "^1.17.1",
     "prettier": "^3.10.3",
     "prettier-plugin-tailwindcss": "^0.6.14",
+    "tsx": "^4.23.16",
     "turbo": "^2.11.14",
     "typescript": "^5.9.3"
   }

@@ -99,6 +99,7 @@ async function writeContent(
             : settings.negativeMarksPerWrong
           : 0,
         tolerance: 0,
+        imageUrl: cleanOptional(question.imageUrl),
         sourcePage: question.sourcePage ?? null,
         confidence: question.confidence ?? null,
       })),
@@ -463,6 +464,7 @@ export async function createTestFromParsedDocument(
       negativeMarks: 0,
       sourcePage: question.sourcePage ?? null,
       confidence: question.confidence ?? null,
+      imageUrl: question.imageUrl ?? "",
     })),
   };
 

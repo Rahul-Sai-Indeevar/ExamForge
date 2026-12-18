@@ -16,6 +16,7 @@ import {
   Send,
   Trash2,
 } from "lucide-react";
+import { evaluateReviewGate, type IngestionMetadata } from "@examforge/core";
 import type { ActionResult, EditorQuestion, EditorTestInput } from "@/lib/test-schema";
 import { createDefaultQuestion, newKey } from "@/lib/test-defaults";
 import { publishTestAction, saveDraftAction } from "@/lib/tests/actions";
@@ -29,7 +30,22 @@ export interface TestEditorMeta {
   draftVersion: number | null;
   publishedVersion: number | null;
   importWarnings: string[];
+  importMeta: IngestionMetadata | null;
+  assetUrls: Record<string, string>;
   imported: boolean;
+}
+
+function isAnswerMissing(question: EditorQuestion): boolean {
+  if (question.type === "single_choice" || question.type === "true_false") {
+    return typeof question.correctAnswer !== "string" || question.correctAnswer.length === 0;
+  }
+  if (question.type === "multi_choice") {
+    return !Array.isArray(question.correctAnswer) || question.correctAnswer.length === 0;
+  }
+  if (question.type === "numeric") {
+    return typeof question.correctAnswer !== "number" || !Number.isFinite(question.correctAnswer);
+  }
+  return typeof question.correctAnswer !== "string" || question.correctAnswer.trim().length === 0;
 }
 
 interface TestEditorProps {
@@ -77,6 +93,35 @@ export function TestEditor({ testId, initial, meta }: TestEditorProps) {
       ),
     }));
     setDirty(true);
+  }
+
+  function handleQuestionChange(index: number, patch: Partial<EditorQuestion>) {
+    // Editing or confirming a question clears its parser confidence, which
+    // releases the publish gate for that question.
+    const touchesContent =
+      patch.confidence === null ||
+      Object.keys(patch).some((key) =>
+        [
+          "type",
+          "prompt",
+          "options",
+          "correctAnswer",
+          "explanation",
+          "topic",
+          "difficulty",
+          "marks",
+          "negativeMarks",
+          "imageUrl",
+        ].includes(key),
+      );
+    updateQuestion(index, touchesContent ? { ...patch, confidence: null } : patch);
+  }
+
+  function jumpToQuestion(index: number) {
+    document.getElementById(`question-card-${index}`)?.scrollIntoView({
+      behavior: "smooth",
+      block: "center",
+    });
   }
 
   function updateSection(index: number, patch: Partial<EditorTestInput["sections"][number]>) {
@@ -263,6 +308,11 @@ export function TestEditor({ testId, initial, meta }: TestEditorProps) {
 
   const errorList = Object.entries(fieldErrors).slice(0, 6);
   const busyLabel = busy === "publishing" ? "Publishing…" : busy === "saving" ? "Saving…" : null;
+  const lowConfidence = evaluateReviewGate(value.questions).lowConfidence;
+  const missingAnswers = value.questions
+    .map((question, index) => ({ question, index }))
+    .filter(({ question }) => isAnswerMissing(question));
+  const reviewIssueCount = lowConfidence.length + missingAnswers.length;
 
   return (
     <div className="space-y-6">
@@ -357,6 +407,100 @@ export function TestEditor({ testId, initial, meta }: TestEditorProps) {
                 </li>
               ))}
             </ul>
+          ) : null}
+        </div>
+      ) : null}
+
+      {reviewIssueCount > 0 ? (
+        <div
+          data-testid="review-checklist"
+          className="rounded-xl border border-amber-400/30 bg-amber-400/10 px-4 py-3 text-sm text-amber-100"
+        >
+          <p className="flex items-center gap-2 font-medium">
+            <AlertTriangle className="size-4" /> Review checklist ({reviewIssueCount})
+          </p>
+          {missingAnswers.length > 0 ? (
+            <div className="mt-2">
+              <p className="text-xs text-amber-200/90">
+                Answer key incomplete. Add answers before publishing:
+              </p>
+              <div className="mt-1.5 flex flex-wrap gap-1.5">
+                {missingAnswers.slice(0, 16).map(({ index, question }) => (
+                  <button
+                    key={question.key}
+                    type="button"
+                    onClick={() => jumpToQuestion(index)}
+                    className="rounded-md border border-amber-300/25 bg-black/20 px-2 py-1 text-xs text-amber-100 hover:border-amber-200/50"
+                  >
+                    Q{index + 1}
+                  </button>
+                ))}
+                {missingAnswers.length > 16 ? (
+                  <span className="px-1 py-1 text-xs">+{missingAnswers.length - 16} more</span>
+                ) : null}
+              </div>
+            </div>
+          ) : null}
+          {lowConfidence.length > 0 ? (
+            <div className="mt-2">
+              <p className="text-xs text-amber-200/90">
+                Low-confidence questions need review. Edit each one or click Mark reviewed:
+              </p>
+              <div className="mt-1.5 flex flex-wrap gap-1.5">
+                {lowConfidence.slice(0, 16).map((finding) => (
+                  <button
+                    key={finding.key ?? finding.index}
+                    type="button"
+                    onClick={() => jumpToQuestion(finding.index)}
+                    className="rounded-md border border-amber-300/25 bg-black/20 px-2 py-1 text-xs text-amber-100 hover:border-amber-200/50"
+                  >
+                    {finding.label} ({Math.round(finding.confidence * 100)}%)
+                  </button>
+                ))}
+                {lowConfidence.length > 16 ? (
+                  <span className="px-1 py-1 text-xs">+{lowConfidence.length - 16} more</span>
+                ) : null}
+              </div>
+            </div>
+          ) : null}
+        </div>
+      ) : null}
+
+      {meta.imported && meta.importMeta ? (
+        <div
+          data-testid="import-summary"
+          className="flex flex-wrap items-center gap-2 rounded-xl border border-sky-400/20 bg-sky-400/5 px-4 py-2.5 text-xs text-sky-100/90"
+        >
+          <span className="font-medium text-sky-200">Import summary</span>
+          {meta.importMeta.mode ? (
+            <Badge tone="sky">
+              {meta.importMeta.mode === "mixed"
+                ? "Typed + scanned"
+                : meta.importMeta.mode === "scanned"
+                  ? "Scanned / OCR"
+                  : meta.importMeta.mode === "handwritten"
+                    ? "Handwritten / vision"
+                    : "Typed PDF"}
+            </Badge>
+          ) : null}
+          {meta.importMeta.ocrProvider ? (
+            <Badge tone="neutral">{meta.importMeta.ocrProvider}</Badge>
+          ) : null}
+          {meta.importMeta.twoColumnPages ? (
+            <Badge tone="neutral">{meta.importMeta.twoColumnPages} two-column page(s)</Badge>
+          ) : null}
+          {meta.importMeta.tableCount ? (
+            <Badge tone="neutral">{meta.importMeta.tableCount} table(s)</Badge>
+          ) : null}
+          {meta.importMeta.assetCount ? (
+            <Badge tone="neutral">{meta.importMeta.assetCount} figure(s) attached</Badge>
+          ) : null}
+          {meta.importMeta.verification ? (
+            <Badge tone={meta.importMeta.verification.discrepancies > 0 ? "amber" : "emerald"}>
+              {meta.importMeta.verification.discrepancies > 0
+                ? `Verifier flagged ${meta.importMeta.verification.discrepancies}`
+                : `Verified by ${meta.importMeta.verification.model}`}
+            </Badge>
           ) : null}
         </div>
       ) : null}
@@ -591,13 +735,16 @@ export function TestEditor({ testId, initial, meta }: TestEditorProps) {
                     question={question}
                     index={index}
                     sections={value.sections}
-                    onChange={(patch) => updateQuestion(index, patch)}
+                    onChange={(patch) => handleQuestionChange(index, patch)}
                     onDelete={() => deleteQuestion(index)}
                     onDuplicate={() => duplicateQuestion(index)}
                     onMove={(direction) => moveQuestion(index, direction)}
                     canMoveUp={hasSectionNeighbour(index, -1)}
                     canMoveDown={hasSectionNeighbour(index, 1)}
                     showSectionSelect={value.sections.length > 1}
+                    imagePreviewUrl={
+                      question.imageUrl ? meta.assetUrls[question.imageUrl] : undefined
+                    }
                   />
                 ))}
 

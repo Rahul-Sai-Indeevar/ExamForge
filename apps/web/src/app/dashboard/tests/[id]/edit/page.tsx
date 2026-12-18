@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 import { ArrowLeft, FilePlus2, Lock } from "lucide-react";
 import { TestEditor } from "@/components/tests/test-editor";
 import { Badge, statusTone } from "@/components/ui/form";
+import { signQuestionImagePaths } from "@/lib/assets";
 import { requireUser } from "@/lib/auth";
 import { toEditorInput } from "@/lib/tests/editor-data";
 import { cloneDraftAction } from "@/lib/tests/actions";
@@ -67,6 +68,9 @@ export default async function EditTestPage({
   }
 
   const initial = toEditorInput(data.test, data.sections, data.questions);
+  const assetUrls = await signQuestionImagePaths(
+    data.questions.map((question) => question.imageUrl),
+  );
 
   return (
     <TestEditor
@@ -78,7 +82,10 @@ export default async function EditTestPage({
         draftVersion: data.draft.version,
         publishedVersion: data.published?.version ?? null,
         importWarnings: data.importWarnings,
-        imported: query.imported === "1" || data.importWarnings.length > 0,
+        importMeta: data.importMeta,
+        assetUrls,
+        imported:
+          query.imported === "1" || data.importWarnings.length > 0 || data.importMeta !== null,
       }}
     />
   );

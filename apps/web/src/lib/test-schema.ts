@@ -50,6 +50,7 @@ export const editorQuestionSchema = z.object({
   negativeMarks: z.number().min(0).max(100),
   sourcePage: z.number().int().min(1).max(5000).nullable().optional(),
   confidence: z.number().min(0).max(1).nullable().optional(),
+  imageUrl: trimString(600).optional().default(""),
 });
 
 export const editorSettingsSchema = z.object({

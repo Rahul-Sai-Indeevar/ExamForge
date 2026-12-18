@@ -38,6 +38,8 @@ export interface Question {
   negativeMarks?: number;
   /** Absolute tolerance for numeric answers. Defaults to 0. */
   tolerance?: number;
+  /** Private storage path for an extracted diagram or figure. */
+  imageUrl?: string;
 }
 
 export interface Section {
@@ -154,6 +156,33 @@ export interface GradingResult {
   byType: BreakdownRow[];
 }
 
+export interface VerificationIssue {
+  number: string;
+  kind: "answer_mismatch" | "missing_answer" | "option_mismatch" | "question_mismatch";
+  severity: "warning" | "error";
+  message: string;
+  suggestedAnswer?: string;
+}
+
+export interface VerificationSummary {
+  model: string;
+  checked: number;
+  discrepancies: number;
+  issues: VerificationIssue[];
+}
+
+export interface IngestionMetadata {
+  mode?: "typed" | "scanned" | "handwritten" | "mixed";
+  ocrProvider?: string;
+  structureModel?: string;
+  verifierModel?: string;
+  twoColumnPages?: number;
+  tableCount?: number;
+  assetCount?: number;
+  visualPageCount?: number;
+  verification?: VerificationSummary;
+}
+
 /** Output of the PDF ingestion pipeline. */
 export interface ParsedQuestion {
   number: string;
@@ -172,6 +201,8 @@ export interface ParsedQuestion {
   sourcePage: number;
   bbox?: [number, number, number, number];
   imageRegion?: [number, number, number, number];
+  /** Private storage path for an extracted diagram or figure. */
+  imageUrl?: string;
 }
 
 export interface ParsedDocument {
@@ -181,4 +212,5 @@ export interface ParsedDocument {
   durationMinutes?: number;
   questions: ParsedQuestion[];
   warnings: string[];
+  meta?: IngestionMetadata;
 }

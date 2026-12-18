@@ -64,6 +64,7 @@ export function toEditorInput(
       negativeMarks: question.negativeMarks,
       sourcePage: question.sourcePage,
       confidence: question.confidence,
+      imageUrl: question.imageUrl ?? "",
     })),
   };
 }

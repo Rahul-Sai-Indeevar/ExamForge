@@ -3,9 +3,9 @@ import { NextResponse } from "next/server";
 import { and, desc, eq, isNotNull } from "drizzle-orm";
 import { getDb, parseJobs } from "@examforge/db";
 import { getCurrentUser } from "@/lib/auth";
-import { ingestPdf, ImportError } from "@/lib/import/pipeline";
+import { ImportError } from "@/lib/import/pipeline";
+import { enqueueParseJob, processParseJob } from "@/lib/import/queue";
 import { createAdminSupabaseClient } from "@/lib/supabase/admin";
-import { createTestFromParsedDocument } from "@/lib/tests/mutations";
 import { getTestById } from "@/lib/tests/queries";
 
 export const runtime = "nodejs";
@@ -104,73 +104,24 @@ export async function POST(request: Request) {
       );
     }
 
-    const [job] = await db
-      .insert(parseJobs)
-      .values({
-        userId: user.id,
-        fileName: file.name.slice(0, 255),
-        filePath,
-        fileHash: hash,
-        status: "extracting",
-        stage: "Extracting text layer",
-        progress: 15,
-      })
-      .returning({ id: parseJobs.id });
-
-    jobId = job?.id ?? null;
-
-    if (jobId) {
-      await db
-        .update(parseJobs)
-        .set({
-          status: "structuring",
-          stage: "Structuring questions with Gemini",
-          progress: 45,
-          updatedAt: new Date(),
-        })
-        .where(eq(parseJobs.id, jobId));
-    }
-
-    const result = await ingestPdf(buffer);
-
-    if (jobId) {
-      await db
-        .update(parseJobs)
-        .set({
-          status: "validating",
-          stage: "Creating a review draft",
-          progress: 80,
-          pageCount: result.extraction.pageCount,
-          updatedAt: new Date(),
-        })
-        .where(eq(parseJobs.id, jobId));
-    }
-
-    const { testId } = await createTestFromParsedDocument(user.id, result.document, {
+    jobId = await enqueueParseJob({
+      userId: user.id,
       fileName: file.name,
+      filePath,
+      fileHash: hash,
     });
 
-    if (jobId) {
-      await db
-        .update(parseJobs)
-        .set({
-          status: "ready",
-          stage: "Ready for review",
-          progress: 100,
-          pageCount: result.extraction.pageCount,
-          extracted: result.document,
-          testId,
-          error: null,
-          updatedAt: new Date(),
-        })
-        .where(eq(parseJobs.id, jobId));
+    const result = await processParseJob(jobId, { buffer });
+    if (!result) {
+      throw new Error("The import job could not be claimed.");
     }
 
     return NextResponse.json({
       ok: true,
-      testId,
-      questionCount: result.document.questions.length,
-      pageCount: result.extraction.pageCount,
+      jobId: result.jobId,
+      testId: result.testId,
+      questionCount: result.questionCount,
+      pageCount: result.pageCount,
       provider: result.provider,
       warnings: result.warnings.slice(0, 12),
     });
@@ -178,25 +129,12 @@ export async function POST(request: Request) {
     const message =
       error instanceof ImportError
         ? error.message
-        : "The import failed. Please try again with a different PDF.";
+        : "The import failed. The job may be retried automatically. Please try again or upload a different PDF.";
 
-    console.error("PDF import failed:", error);
-
-    if (jobId) {
-      await db
-        .update(parseJobs)
-        .set({
-          status: "failed",
-          stage: "Failed",
-          error: message.slice(0, 1500),
-          updatedAt: new Date(),
-        })
-        .where(eq(parseJobs.id, jobId));
-    }
+    console.error("PDF import failed:", error, jobId ? `(job ${jobId})` : "");
 
     const status = error instanceof ImportError ? error.status : 500;
     const code = error instanceof ImportError ? error.code : "import_failed";
-
-    return NextResponse.json({ ok: false, error: message, code }, { status });
+    return NextResponse.json({ ok: false, error: message, code, jobId }, { status });
   }
 }

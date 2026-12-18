@@ -1,7 +1,7 @@
 "use client";
 
 import { ArrowDown, ArrowUp, Copy, Info, Plus, Trash2, X } from "lucide-react";
-import type { AnswerValue } from "@examforge/core";
+import { REVIEW_CONFIDENCE_THRESHOLD, type AnswerValue } from "@examforge/core";
 import { Badge, Field, Input, Select, Textarea } from "@/components/ui/form";
 import type { EditorQuestion, EditorSection, EditorQuestionType } from "@/lib/test-schema";
 
@@ -37,6 +37,20 @@ interface QuestionEditorProps {
   canMoveUp: boolean;
   canMoveDown: boolean;
   showSectionSelect: boolean;
+  imagePreviewUrl?: string;
+}
+
+function isQuestionAnswerMissing(question: EditorQuestion): boolean {
+  if (question.type === "single_choice" || question.type === "true_false") {
+    return typeof question.correctAnswer !== "string" || question.correctAnswer.length === 0;
+  }
+  if (question.type === "multi_choice") {
+    return !Array.isArray(question.correctAnswer) || question.correctAnswer.length === 0;
+  }
+  if (question.type === "numeric") {
+    return typeof question.correctAnswer !== "number" || !Number.isFinite(question.correctAnswer);
+  }
+  return typeof question.correctAnswer !== "string" || question.correctAnswer.trim().length === 0;
 }
 
 export function QuestionEditor({
@@ -50,9 +64,13 @@ export function QuestionEditor({
   canMoveUp,
   canMoveDown,
   showSectionSelect,
+  imagePreviewUrl,
 }: QuestionEditorProps) {
   const isChoice = question.type === "single_choice" || question.type === "true_false";
   const isMulti = question.type === "multi_choice";
+  const lowConfidence =
+    typeof question.confidence === "number" && question.confidence < REVIEW_CONFIDENCE_THRESHOLD;
+  const answerMissing = isQuestionAnswerMissing(question);
 
   function changeType(type: EditorQuestionType) {
     if (type === question.type) return;
@@ -143,7 +161,11 @@ export function QuestionEditor({
   }
 
   return (
-    <div className="card-surface rounded-xl p-4 sm:p-5" data-testid={`question-${index}`}>
+    <div
+      id={`question-card-${index}`}
+      className="card-surface rounded-xl p-4 sm:p-5"
+      data-testid={`question-${index}`}
+    >
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-2">
           <span className="grid size-7 place-items-center rounded-md bg-emerald-400/15 text-xs font-bold text-emerald-300 ring-1 ring-emerald-400/25">
@@ -231,20 +253,54 @@ export function QuestionEditor({
         />
         <div className="flex flex-wrap items-center gap-2 text-[11px] text-slate-500">
           {question.sourcePage ? <Badge tone="sky">PDF page {question.sourcePage}</Badge> : null}
+          {answerMissing ? <Badge tone="red">Answer missing</Badge> : null}
           {typeof question.confidence === "number" ? (
             <Badge tone={question.confidence >= 0.75 ? "emerald" : "amber"}>
               Parser confidence {Math.round(question.confidence * 100)}%
             </Badge>
           ) : null}
-          {question.confidence !== null &&
-          question.confidence !== undefined &&
-          question.confidence < 0.6 ? (
+          {lowConfidence ? (
             <span className="inline-flex items-center gap-1 text-amber-300">
-              <Info className="size-3.5" /> Check this question carefully
+              <Info className="size-3.5" /> Low confidence - check carefully
             </span>
+          ) : null}
+          {lowConfidence ? (
+            <button
+              type="button"
+              data-testid={`confirm-question-${index}`}
+              onClick={() => onChange({ confidence: null })}
+              className="rounded-md border border-amber-300/30 bg-amber-400/10 px-2 py-1 text-[11px] font-medium text-amber-100 transition hover:border-amber-200/60"
+            >
+              Mark reviewed
+            </button>
           ) : null}
         </div>
       </div>
+
+      {question.imageUrl ? (
+        <div className="mt-3 rounded-lg border border-white/10 bg-black/20 p-2">
+          {imagePreviewUrl ? (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img
+              src={imagePreviewUrl}
+              alt={`Figure for question ${index + 1}`}
+              className="max-h-72 w-auto rounded border border-white/10 bg-white object-contain"
+            />
+          ) : (
+            <p className="px-1 py-2 text-xs text-slate-500">
+              Figure attached, but the preview could not be loaded. It will still be available in
+              review attempts.
+            </p>
+          )}
+          <button
+            type="button"
+            onClick={() => onChange({ imageUrl: "" })}
+            className="mt-2 rounded-md border border-white/15 px-2 py-1 text-[11px] text-slate-300 transition hover:border-red-400/40 hover:text-red-200"
+          >
+            Remove figure
+          </button>
+        </div>
+      ) : null}
 
       {isChoice || isMulti ? (
         <div className="mt-4 space-y-2">

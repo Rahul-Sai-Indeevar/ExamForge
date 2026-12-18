@@ -30,6 +30,8 @@ export interface RunnerQuestion {
   negativeMarks?: number;
   sectionId?: string;
   topic?: string;
+  /** Signed URL for an extracted figure (resolved on the server). */
+  imageUrl?: string;
 }
 
 export interface RunnerSection {
@@ -594,6 +596,17 @@ export function ExamRunner({
               <p className="mt-4 text-base leading-relaxed whitespace-pre-wrap text-slate-100">
                 {question.prompt}
               </p>
+
+              {question.imageUrl ? (
+                <div className="mt-4 rounded-lg border border-white/10 bg-black/20 p-2">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img
+                    src={question.imageUrl}
+                    alt={`Figure for question ${current + 1}`}
+                    className="max-h-96 w-auto rounded border border-white/10 bg-white object-contain"
+                  />
+                </div>
+              ) : null}
 
               <div className="mt-5 space-y-2">
                 {question.type === "single_choice" || question.type === "true_false"

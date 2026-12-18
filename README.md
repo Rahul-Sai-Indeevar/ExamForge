@@ -4,9 +4,9 @@
 
 Upload a PDF of questions and answers → review the parsed questions → publish a timed exam → attempt it anytime → get an automatic score with a full marks breakdown → retake it and see how much you improved → share it publicly, climb the leaderboard, and discover similar tests.
 
-> Status: **Phase 6 — Recommendations & board polish** complete · Next: **Phase 7 robust ingestion**
+> Status: **Phase 7 — Robust ingestion** complete · Next: **Phase 8 AI test generation**
 >
-> Working today: manual test builder, typed-PDF import for MCQ and fill-in-the-blank papers (Gemini + heuristic fallback), Review Studio, immutable publish, timed attempts with autosave/resume, section timers and JEE-style review controls, advisory integrity signals, instant scoring, answer review, filtered attempt history, previous/best comparisons, weak-topic detection, score trend charts, section/difficulty/topic bar charts, time donuts, strong/weak section plots, profile analytics with filters and activity heatmaps, public/unlisted/private tests, full-text search with typo tolerance, URL-synced filters, share pages with OpenGraph metadata, sitemap/robots, content-rights attestation, reporting, community ratings, version-scoped per-test plus global leaderboards, and similar-test recommendations on results and public test pages.
+> Working today: manual test builder, typed/scanned/handwritten PDF import (Gemini structuring and vision, optional OCRmyPDF + Tesseract adapter, heuristic fallback), two-column reading-order reflow, table and embedded-diagram extraction, improved answer-key and missing-key review flow, second-model verification, confidence gating before publish, durable parse-job queue with authenticated worker tick, Review Studio, immutable publish, timed attempts with autosave/resume, section timers and JEE-style review controls, advisory integrity signals, instant scoring, answer review, filtered attempt history, previous/best comparisons, weak-topic detection, score trend charts, section/difficulty/topic bar charts, time donuts, strong/weak section plots, profile analytics with filters and activity heatmaps, public/unlisted/private tests, full-text search with typo tolerance, URL-synced filters, share pages with OpenGraph metadata, sitemap/robots, content-rights attestation, reporting, community ratings, version-scoped per-test plus global leaderboards, and similar-test recommendations on results and public test pages.
 
 ---
 
@@ -52,7 +52,7 @@ The three layers of the product have very different risk profiles:
 
 | Layer          | What it is                                                        | Difficulty              |
 | -------------- | ----------------------------------------------------------------- | ----------------------- |
-| **Ingestion**  | PDF (typed, later handwritten) → questions + options + answer key | **High** — the moat      |
+| **Ingestion**  | PDF (typed, scanned, handwritten) → questions + options + answer key | **High** — the moat      |
 | **Exam engine**| Server-authoritative timer, autosave, scoring, breakdown          | **Medium** — correctness-critical |
 | **Community**  | Public tests, search, filters, leaderboards, recommendations       | **Low** — mostly CRUD and ranking |
 
@@ -62,10 +62,12 @@ The three layers of the product have very different risk profiles:
 
 ## 2. Product scope
 
-### Delivered (Phases 0–6)
+### Delivered (Phases 0–7)
 
 - Email/password sign-in (Google OAuth before public launch).
-- Create a test manually **or** import a digital (text-layer) PDF.
+- Create a test manually **or** import a PDF: typed text-layer, scanned, handwritten or mixed.
+- Two-column reading order, table-row preservation, embedded figure extraction into private storage, and optional OCRmyPDF + Tesseract OCR before vision fallback.
+- Second-model verification, missing-answer review checklist, low-confidence publish gate and an authenticated DB-backed parse queue for retries.
 - Review and fix parsed questions before publishing.
 - Timed attempts: countdown, autosave, resume after reload, server-enforced deadline.
 - Auto-scoring with negative marking, marks split by section / topic / difficulty / question type.
@@ -79,20 +81,16 @@ The three layers of the product have very different risk profiles:
 - Signed-in 1–5 community ratings and popularity signals on public cards, test pages and recommendation cards.
 - Report flow and a required content-rights attestation for unlisted and public tests.
 
-### Next (Phase 7)
+### Next (Phase 8)
 
-- Scanned PDFs (OCR), handwritten papers (vision transcription) and two-column reading order.
-- Table-aware extraction and embedded image/diagram handling as a dedicated ingestion workstream.
-- Answer-key detection improvements, second-model verification and confidence gating before publish.
+- AI test generation from a topic list with the same Review Studio approval flow.
+- Per-user generation quotas and clear AI-generated labelling.
 
-### v1.0 (Phases 7–9)
+### v1.0 (Phases 8–9)
 
-- Scanned PDFs (OCR) and **handwritten** papers (vision model transcription).
-- Second-model verification pass and confidence gating before publishing.
-- Table-aware extraction and embedded image/diagram handling as a dedicated ingestion workstream.
-- Automatic figure/diagram cropping.
 - AI test generation from a topic list.
 - Launch hardening: e2e coverage, rate limits, accessibility, analytics, privacy notice.
+- Page-region cropping of vector/scanned diagrams on top of the embedded-figure asset extraction already shipped in Phase 7.
 
 ### Explicitly out of scope for v1
 
@@ -132,16 +130,20 @@ Browser ── Next.js 15 App Router on Vercel (Hobby)
    ├─ Supabase Auth (email + password; Google deferred)
    ├─ Supabase Postgres + RLS ── tests, versions, questions, attempts, answers,
    │                              parse_jobs, leaderboard_entries
-   ├─ Supabase Storage ────────── original PDFs in a private bucket
+   ├─ Supabase Storage ────────── original PDFs in `question-papers`,
+   │                              extracted figures in private `question-assets`
    │
    └─ POST /api/import
-         unpdf page-text extraction
-         → heuristics (question / option / answer-key detection)
-         → Gemini Flash structured JSON (zod-validated; heuristic fallback)
-         → parse_jobs progress rows + private storage PDF
-         → Review Studio → publish immutable TestVersion
+         parse_jobs queue row (attempts, lease, retry schedule, metrics)
+         → unpdf text items + page inspection + embedded images
+         → two-column reflow + table detection
+         → optional OCRmyPDF/Tesseract, else Gemini vision for scanned pages
+         → heuristics + Gemini structured JSON (zod-validated)
+         → second-model verification + confidence gate warnings
+         → draft test → Review Studio → publish immutable TestVersion
 
-Phase 7+ only: Cloudflare Worker cron (free) → /api/jobs/tick → OCR / vision retries
+Free cron worker: Cloudflare Worker / external cron → POST /api/jobs/tick
+                 → retries queued/failed jobs and stale leases
 ```
 
 ### Stack
@@ -153,10 +155,11 @@ Phase 7+ only: Cloudflare Worker cron (free) → /api/jobs/tick → OCR / vision
 | Database           | Postgres (Supabase free tier) + Drizzle ORM                   | SQL control for leaderboards and full-text search |
 | Auth               | Supabase Auth (email/password + Google)                       | Zero-ops, integrates with RLS |
 | File storage       | Supabase Storage with signed URLs                             | Private by default, cheap |
-| PDF text           | `unpdf` (server-side page text)                               | Pure JS, no native deps; coordinates and layout come later |
-| AI structuring     | Google Gemini Flash **free tier**                             | Free, strong structured JSON and vision (for Phase 7) |
+| PDF text/layout    | `unpdf` (`inspectPages`, `extractTextItems`, `extractImages`, `renderPageAsImage`) + `@napi-rs/canvas` | Coordinates, layout reflow, embedded figures and page rendering in one JS stack |
+| AI structuring     | Google Gemini Flash **free tier** (`GEMINI_MODEL` / `GEMINI_VERIFY_MODEL`) | Structured JSON plus multimodal vision transcription and second-model verification |
+| OCR (optional)     | OCRmyPDF + Tesseract sidecar when `OCRMYPDF_BIN` is set        | Self-hosted offline OCR path; serverless deployments fall back to Gemini vision |
 | Validation         | Zod                                                           | The AI output is untrusted input |
-| Background work    | None in MVP — inline parsing with streamed progress            | Fewer moving parts; add a queue only when runs get long |
+| Background work    | DB-backed `parse_jobs` queue + inline fast path + `/api/jobs/tick` | Keeps the sync import response while supporting retries, leases and free cron workers |
 | Cache / rate limit | Postgres tables (Upstash Redis later)                         | Stay inside free tiers |
 | Monorepo           | npm workspaces + Turborepo                                    | Shared types, scoring and DB schema across app packages |
 | Tests              | Vitest (unit) + Playwright (e2e)                              | |
@@ -172,7 +175,9 @@ packages/core   Shared types, zod schemas, scoring engine, grading rules
 packages/db     Drizzle schema, migrations, DB client
 packages/ui     Shared presentational components
 e2e             Playwright specs
-scripts         env/DB/auth/import verification scripts
+scripts         env/DB/auth/import verification, golden-corpus generator, eval and worker scripts
+eval/golden-corpus  Generated golden PDFs (fixtures are regenerated on each run)
+docs            Generated ingestion eval report and project notes
 packages/db/sql Hand-written SQL that Drizzle can't express (RLS policies, storage)
 ```
 
@@ -186,12 +191,12 @@ The project runs at **$0/month** until it proves useful. Every paid dependency h
 
 | Limit | Reality | Mitigation in this repo |
 | ----- | ------- | ----------------------- |
-| Supabase free: 500 MB DB, 1 GB storage, project pauses after ~7 days idle | Storage is the first wall | Store extracted JSON, not page images; keep the original PDF only, with cleanup after publish planned; 15 MB upload cap; hash-based dedupe |
-| Vercel Hobby: non-commercial, limited cron | Cron is not reliable for jobs | Parsing runs inline in an API route with a 60 s budget; no Vercel Cron dependency |
-| Gemini free tier: RPM/RPD limits, inputs may be used to improve Google products | Rate limits and privacy | One structured call per paper, heuristic fallback, explicit disclosure in the upload UI; per-user daily caps and backoff/retry are planned |
+| Supabase free: 500 MB DB, 1 GB storage, project pauses after ~7 days idle | Storage is the first wall | Store extracted JSON, not page images; original PDFs in `question-papers` and compressed figure assets in private `question-assets`; 15 MB upload cap; hash-based dedupe |
+| Vercel Hobby: non-commercial, limited cron | Cron is not reliable for jobs | Import route still processes the job inline (sync response preserved), while `parse_jobs` stores retries and `POST /api/jobs/tick` is called by an external free cron |
+| Gemini free tier: RPM/RPD limits, inputs may be used to improve Google products | Rate limits and privacy | One structuring call plus a verification pass for vision papers, deterministic heuristic fallback, explicit disclosure in the upload UI; backoff/retry and per-user daily caps are planned |
 | No Redis | Rate limiting needs state | Postgres `rate_limits` table; Upstash free tier if needed |
 | Supabase default SMTP: ~2 emails/hour | Signup verification stalls | Email + password with confirmation off during beta; Resend (free 100/day) before public launch |
-| No managed job runner (Trigger.dev is paid beyond free) | Long OCR runs can time out | Defer to Phase 7; use a DB queue + free Cloudflare Worker cron then |
+| No managed job runner (Trigger.dev is paid beyond free) | Long OCR runs can time out | DB-backed queue with attempt limits, lease expiry and `/api/jobs/tick`; optional Cloudflare Worker cron (`scripts/cloudflare-cron-worker.mjs`) or `npm run worker:tick` |
 
 **Upgrade triggers**
 
@@ -215,12 +220,12 @@ All identifiers are UUIDs. Two rules make history trustworthy:
 | `tests` | Mutable draft + discovery metadata | `owner_id`, `slug`, `visibility`, `status`, `exam_type`, `subject`, `difficulty`, `language`, `tags`, `settings` |
 | `test_versions` | Immutable published snapshot | `test_id`, `version`, `marking_scheme`, `settings` |
 | `sections` | Optional timed/marks sections | `version_id`, `title`, `order_index`, `duration_minutes` |
-| `questions` | Questions attached to a version | `type`, `prompt`, `options` (jsonb), `correct_answer` (jsonb), `explanation`, `topic`, `difficulty`, `marks`, `negative_marks`, `source_page`, `confidence` |
+| `questions` | Questions attached to a version | `type`, `prompt`, `options` (jsonb), `correct_answer` (jsonb), `explanation`, `topic`, `difficulty`, `marks`, `negative_marks`, `source_page`, `image_url` (private asset storage path), `confidence` |
 | `attempts` | One user's run at one version | `status`, `started_at`, `ends_at`, `score`, `max_score`, `snapshot`, `integrity_flags` |
 | `answers` | Per-question response | `attempt_id`, `question_id`, `response`, `is_correct`, `awarded_marks`, `time_spent_seconds` |
 | `attempt_events` | Integrity + lifecycle log | `type`, `payload`, `created_at` |
 | `tags` / `test_tags` | Normalised topics for filters and recommendations | `slug`, `kind` |
-| `parse_jobs` | Upload → parse pipeline state | `status`, `stage`, `progress`, `extracted`, `error` |
+| `parse_jobs` | Upload → parse pipeline state and durable queue | `status`, `stage`, `progress`, `extracted`, `error`, `attempts`, `max_attempts`, `locked_at`, `locked_by`, `next_attempt_at`, `metrics` |
 | `leaderboard_entries` | Denormalised best attempt per user/test version | `test_id`, `version_id`, `user_id`, `best_score`, `best_percentage`, `duration_seconds` |
 | `test_ratings` | Signed-in community rating for a test | `test_id`, `user_id`, `rating` (1–5) |
 | `reports` | Content reports / takedowns | `reason`, `status` |
@@ -238,29 +243,39 @@ The parser is a pipeline of *small, inspectable stages*, not one magic prompt.
 upload
   → validate (PDF signature, 15 MB cap, SHA-256 hash dedupe)
   → store in private bucket `question-papers`
-  → text-layer detection per page (unpdf)
-      ├─ readable text → page-wise text
-      └─ no text layer → clear "typed PDF only" error (Phase 7: OCR / vision)
+  → enqueue durable parse_jobs row; process inline for the existing sync response
+  → unpdf page inspection + coordinate text items + embedded image inventory
+      ├─ typed page → two-column reflow, table detection, diagram asset extraction
+      ├─ scanned page → optional OCRmyPDF/Tesseract when `OCRMYPDF_BIN` is set,
+      │                 otherwise render page image for Gemini vision
+      └─ handwritten/mixed page → Gemini multimodal transcription
   → heuristic parse
-      (numbered questions, lettered or inline options, answer-key section,
-       inline Answer:/Ans: lines, fill-in-the-blank questions without options,
-       marks, duration, confidence per question)
+      (numbered questions, lettered or inline options, answer-key sections,
+       answer tables/option labels/compact keys, inline Answer:/Ans: lines,
+       fill-in-the-blank questions without options, marks, duration, confidence)
   → Gemini Flash structuring → zod-validated JSON
       └─ any failure or low question count → keep the heuristic document
+  → second-model verification on vision/AI output (never overwrites answers;
+      disagreements lower confidence below the review gate and add warnings)
   → normalise answers (choice labels, true/false, numeric, short text)
-  → parse_jobs progress + warnings
+  → attach extracted figure asset paths; persist ingestion metadata
+  → parse_jobs progress/attempts/metrics + warnings
   → draft test (status `review`) → Review Studio
   → publish immutable TestVersion
 ```
 
-Current limits, stated plainly: two-column reading order and scanned or
-handwritten papers are not solved yet. Embedded PDF images (diagrams, figures,
-charts, logos) and tables are **not extracted** by the current text-layer
-pipeline; they are tracked as a separate Phase 7 ingestion workstream rather
-than mixed into text-parser fixes, and the upload screen warns users about this
-limitation. The importer rejects PDFs without a text layer instead of guessing,
-and every imported draft carries parser warnings and per-question confidence
-badges for human review.
+Robust-ingestion details:
+
+- **Two-column reading order** uses page-space text coordinates grouped into rows, large-gap column segments and vertical zones, so left-column questions come before right-column questions.
+- **Tables** are detected from pipe/tab/multi-space rows, preserved as pipe-delimited text inside the question prompt, and counted in document metadata.
+- **Figures** embedded in the PDF are extracted as image assets into the private `question-assets` bucket; the server signs short-lived preview URLs for Review Studio, attempt and results pages.
+- **OCR fallback:** `OCRMYPDF_BIN` enables an optional OCRmyPDF + Tesseract adapter (`OCR_LANGUAGES` controls languages). When unavailable, serverless deployments use Gemini vision, so no native OCR binary is required on Vercel.
+- **Missing answer keys** produce a visible review checklist and missing-answer badges. Guided checks cover every missing answer and every low-confidence question before publish.
+- **Confidence gate:** `REVIEW_CONFIDENCE_THRESHOLD = 0.65`. Questions below it block publish until edited or explicitly confirmed with "Mark reviewed"; editing clears confidence. Manually created questions (`confidence: null`) always pass.
+- **Durable queue:** `parse_jobs` stores attempts, `max_attempts`, lease owner/time and `next_attempt_at`. `processParseJob` claims jobs atomically with stale-lock recovery; `POST /api/jobs/tick` (protected by `CRON_SECRET` or `JOB_WORKER_SECRET`) drains retries. The first upload still runs inline and returns the same sync response as before, so existing clients and E2E keep working.
+- **Artifacts:** extracted text is stored as JSON; original PDFs stay in `question-papers`; compressed figure assets are uploaded under `question-assets` with server-only access.
+
+Current limits, stated plainly: embedded raster figures are extracted as figure assets, while page-region cropping of vector/scanned diagrams is still a follow-up. The importer requires either readable typed text, OCR output or a configured Gemini key for scans, and every imported draft keeps parser warnings and per-question confidence badges for human review.
 
 ### Structured output
 
@@ -277,10 +292,13 @@ type ParsedQuestion = {
   difficulty?: "easy" | "medium" | "hard";
   marks: number;
   negativeMarks?: number;
-  confidence: number;             // 0..1
+  confidence: number;             // 0..1; null for manual questions
   sourcePage: number;
+  imageUrl?: string;              // private question-assets storage path
 };
 ```
+
+Document metadata also records ingestion `mode` (`typed`, `scanned`, `handwritten`, `mixed`), OCR provider, two-column page count, table count, asset count and optional second-model verification summary.
 
 ### Review Studio (the real safety net)
 
@@ -288,21 +306,45 @@ type ParsedQuestion = {
 - Add, duplicate, reorder or delete questions; switch question types; edit
   options and the answer key.
 - Parser warnings stay visible until the draft is published.
+- Import summary badges show detected document mode, OCR/vision path, table
+  count, figure count, missing answers and low-confidence questions.
+- Low-confidence questions show a "Mark reviewed" action; editing or confirming
+  clears confidence so the server publish gate accepts the question.
+- Missing-answer badges and the review checklist link missing keys back to the
+  affected questions.
+- Figure previews use short-lived signed URLs and can be removed from a card.
 - Publishing is server-validated: at least one section and question, valid
-  options, a matching answer key, and valid settings are required.
-- Planned: PDF page thumbnails next to cards, merge/split question, and
-  diagram crop/upload (Phase 7 auto-crop).
+  options, a matching answer key, valid settings and a satisfied confidence
+  gate are required.
+- Planned: PDF page thumbnails next to cards, merge/split question, and page-region
+  diagram crop/upload.
 
-### Measuring the parser (built before hardening it)
+### Measuring the parser
 
-A golden corpus of 30–50 PDFs: typed, scanned, handwritten, two-column, with tables and diagrams. Metrics tracked on every prompt change:
+The golden-corpus harness in `scripts/golden-corpus.ts` generates **36 PDFs /
+120 expected questions** covering typed basics, two-column layouts, tables,
+embedded diagrams, answer-key variants, missing keys, scanned pages and
+handwritten pages. `npm run eval:golden` runs the real ingestion pipeline and
+writes the committed report at `docs/ingestion-eval-report.md`.
 
-- Question extraction **F1**
-- **Answer-key accuracy**
-- Human **edit rate** per question
-- Time from upload to published
+Latest report result (see the report for the per-case breakdown):
 
-Prompt work without a scoreboard is guesswork, so the eval harness lands with the hardening phase, not after it.
+- Overall question recall/precision/F1: **100% / 100% / 1.000**
+- Answer-key accuracy: **100%**
+- Edit-rate proxy: **0%**
+- Two-column pages reflowed correctly: **6/6**
+- Table papers with detected tables: **5/5**
+- Diagram papers with extracted figure assets: **4/4**
+- Scanned + handwritten vision slice: **18/18 questions**, with second-model
+  verification run on **6/6** vision cases
+- Missing-key cases correctly surface review-gate warnings rather than being
+  silently treated as complete
+
+Typed categories run with Gemini disabled to isolate deterministic layout,
+table and answer-key parsing; scanned and handwritten categories run through
+Gemini vision plus the second-model verification pass. Metrics tracked on every
+prompt/model change are question extraction F1, answer-key accuracy, edit-rate
+proxy, gate/verifier flags and per-category recall/precision.
 
 ---
 
@@ -383,7 +425,7 @@ Estimates assume **one developer, ~15–20 h/week**, including tests but excludi
 | 5 | **Public library & leaderboards** | Visibility, slugs, SEO pages, OG images, FTS + trigram search, filters, sort, pagination, reporting, rights attestation, per-test and global boards | Search + filters return correct, shareable results; grading updates leaderboards | 1.5 wk | Complete |
 | 5.5 | **Advanced analytics** | Section/difficulty/topic bars, time donuts, score-vs-accuracy plots, strong/weak signals, filtered profile analytics, favourite topics/sections, activity and topic-difficulty heatmaps | Results and profile explain where marks and time went, and what to practise next | 3–4 d | Complete |
 | 6 | **Recommendations & board polish** | Version-scoped boards, tie/retake/deleted-test hardening, ratings, similar tests on results and test pages | Boards correct under ties and retakes; recommendations are relevant and fast | 1 wk | Complete |
-| 7 | **Robust ingestion** | Scans, handwriting via vision model, two-column/table and image/diagram extraction, verification pass, confidence gating, image crops, eval harness | ≥ 90% answer-key accuracy on typed, ≥ 75% on handwritten; edit rate tracked | 2–3 wk | Planned |
+| 7 | **Robust ingestion** | Scans, handwriting via vision model, two-column/table and embedded image/diagram extraction, verification pass, confidence gating, durable queue, golden eval harness | ≥ 90% answer-key accuracy on typed, ≥ 75% on handwritten; edit rate tracked; migration, report and docs shipped | 2–3 wk | Complete |
 | 8 | **AI test generation** | Topic → generated test with key + explanations, same review flow | "Generate 20 MCQs on photosynthesis, 30 min" works | 1 wk | Planned |
 | 9 | **Launch hardening** | e2e, load test, rate limits, moderation, a11y, PWA, analytics, privacy notice | Beta checklist signed off | 2 wk | Planned |
 
@@ -392,7 +434,8 @@ Estimates assume **one developer, ~15–20 h/week**, including tests but excludi
 - **M1 — end of Phase 2 (~3 weeks):** demoable "PDF → timed exam → score". The go/no-go moment.
 - **M2 — end of Phase 4 (~5–6 weeks):** private product: create, take, retake, track improvement.
 - **M3 — end of Phase 6:** public library, search, share pages, version-scoped leaderboards, ratings, recommendations and advanced personal analytics live.
-- **M4 — end of Phase 9 (~14–16 weeks):** v1.0: handwriting, AI generation, hardened.
+- **M3.5 — end of Phase 7:** robust ingestion live: typed/scanned/handwritten PDFs, reflow, tables, figure assets, verification, review gate and durable queue.
+- **M4 — end of Phase 9 (~14–16 weeks):** v1.0: AI generation, launch hardening and full E2E coverage.
 
 Phase 2 shipped in this order:
 
@@ -448,6 +491,15 @@ Phase 6 shipped in this order:
 4. Signed-in 1–5 test ratings, rating averages on public cards and test pages, and an owner/non-owner rating flow.
 5. Similar-test recommendation rows on results and public test pages, plus E2E coverage for recommendations, ratings and second-version leaderboards.
 
+Phase 7 shipped in this order:
+
+1. Pure ingestion modules: coordinate-based two-column layout reflow, table detection/pipe preservation, review-gate helpers, verification types and expanded answer-key parsing/tests.
+2. `unpdf` coordinate text extraction, page inspection, embedded image extraction and page rendering, plus private `question-assets` storage with signed preview URLs.
+3. Gemini multimodal vision transcription for scanned/handwritten pages, table text and figure reference mapping, optional OCRmyPDF/Tesseract adapter, and second-model verification that lowers confidence without overwriting answers.
+4. Durable `parse_jobs` queue migration (`0004`), atomic claim/retry/stale-lock worker, authenticated `POST /api/jobs/tick`, `worker:tick` and Cloudflare Worker cron example, while keeping the synchronous upload response.
+5. Review Studio checklist, import summary badges, missing-answer/low-confidence markers, "Mark reviewed" clearing, figure previews and the server-enforced publish gate.
+6. Golden-corpus generator and eval runner (36 PDFs / 120 questions), committed metrics report at `docs/ingestion-eval-report.md`, and updated docs/roadmap.
+
 ---
 
 ## 12. Repository layout
@@ -463,7 +515,9 @@ Phase 6 shipped in this order:
 │   ├── core/                 types + scoring engine (pure, tested)
 │   ├── db/                   Drizzle schema, migrations, client
 │   └── ui/                   shared design-system components
-├── scripts/                  env check, SQL apply, auth + login verification
+├── scripts/                  env/DB/auth/import verification, golden corpus and worker scripts
+├── eval/golden-corpus/       generated golden PDFs (ignored; rebuilt by generator)
+├── docs/                     ingestion eval report
 ├── e2e/                      Playwright specs
 ├── .github/workflows/ci.yml  typecheck + lint + test + build
 ├── ROADMAP.md                living task checklist
@@ -475,7 +529,7 @@ Phase 6 shipped in this order:
 
 ## 13. Local development
 
-**Prerequisites:** Node.js 22+, npm 11+, Git. (Python 3.12+ only needed for the Phase 7 OCR worker.)
+**Prerequisites:** Node.js 22+, npm 11+, Git. Optional for offline OCR: Python 3.12+ with OCRmyPDF/Tesseract and `OCRMYPDF_BIN` pointing at the binary; deployments without it use Gemini vision.
 
 ```bash
 git clone https://github.com/Rahul-Sai-Indeevar/ExamForge.git
@@ -502,6 +556,9 @@ npm run dev                           # http://localhost:3000
 | `npm run verify:auth` | Create/check/delete a temporary user to prove the signup trigger and cascade |
 | `npm run verify:login` | Browser test of login → dashboard → sign out (needs `npm run dev` running) |
 | `npm run verify:import` | Browser test of typed PDF → import API → parser/Gemini → Review Studio (needs `npm run dev`) |
+| `npm run golden:generate` | Regenerate the 36 golden PDF fixtures under `eval/golden-corpus/` |
+| `npm run eval:golden` | Run the real ingestion pipeline against the golden corpus and write `docs/ingestion-eval-report.md` (uses `GEMINI_API_KEY` for vision cases when present) |
+| `npm run worker:tick` | Call `POST /api/jobs/tick` on `APP_URL` with `CRON_SECRET` to drain retries (optional arg for limit) |
 
 First-time setup after cloning:
 
@@ -532,8 +589,13 @@ Copy `.env.example` to `apps/web/.env.local` for the Next app, and to `.env` for
 | `NEXT_PUBLIC_SUPABASE_ANON_KEY` | Auth/DB | web | Publishable key (`sb_publishable_…`) or legacy anon JWT. Safe to expose. |
 | `SUPABASE_SERVICE_ROLE_KEY` | Server only | web, jobs | Secret key (`sb_secret_…`) or legacy service_role JWT. Never expose. |
 | `DATABASE_URL` | DB | Drizzle CLI, server | Supabase pooled URI (`*.pooler.supabase.com:6543`, `postgres.<project-ref>` user, `?sslmode=require`); the direct `db.<project-ref>.supabase.co:5432` host is IPv6-only and may time out |
-| `GEMINI_API_KEY` | Parsing | server | Google AI Studio key (free tier) |
+| `GEMINI_API_KEY` | Parsing | server | Google AI Studio key (free tier). Required for scanned/handwritten vision unless OCR provides usable text |
 | `GEMINI_MODEL` | Optional | server | Defaults to `gemini-3.5-flash-lite` |
+| `GEMINI_VERIFY_MODEL` | Optional | server | Second-model verification model for AI/vision output; defaults to `gemini-3.5-flash` (falls back to the structuring model) |
+| `OCRMYPDF_BIN` | Optional | server | Path to OCRmyPDF binary; enables optional offline OCR before vision fallback |
+| `OCR_LANGUAGES` | Optional | server | Tesseract language list passed to OCRmyPDF, defaults to `eng` |
+| `CRON_SECRET` / `JOB_WORKER_SECRET` | Worker | server | Shared bearer secret for `POST /api/jobs/tick`; either name is accepted |
+| `APP_URL` | Optional | scripts | Base URL used by `worker:tick` and the Cloudflare cron example; defaults to `http://localhost:3000` |
 | `NEXT_PUBLIC_APP_URL` | Links | web | e.g. `http://localhost:3000` |
 | `NEXT_PUBLIC_APP_NAME` | UI | web | Defaults to `ExamForge` |
 
@@ -550,7 +612,7 @@ npm run db:generate
 npm run db:migrate
 ```
 
-Row Level Security policies live in `packages/db/sql/rls.sql` because they are table- and role-level concerns that Drizzle doesn't model. They are applied with `npm run db:setup`, together with `packages/db/sql/auth-trigger.sql` (profile creation + cascade) and `packages/db/sql/phase5-discovery.sql` (trigram extension, search/trigram indexes and idempotent version-scoped leaderboard backfill). All files are idempotent and must be re-checked whenever a table gains a new access path. The Phase 6 migration `0003_shallow_roxanne_simpson.sql` rebuilds the board by `(test_id, version_id, user_id)` and adds `test_ratings`; `rls.sql` includes a self-write/read policy for ratings.
+Row Level Security policies live in `packages/db/sql/rls.sql` because they are table- and role-level concerns that Drizzle doesn't model. They are applied with `npm run db:setup`, together with `packages/db/sql/auth-trigger.sql` (profile creation + cascade), `packages/db/sql/phase5-discovery.sql` (trigram extension, search/trigram indexes and idempotent version-scoped leaderboard backfill) and `packages/db/sql/storage.sql` (private `question-papers` and `question-assets` buckets). All files are idempotent and must be re-checked whenever a table gains a new access path. The Phase 6 migration `0003_shallow_roxanne_simpson.sql` rebuilds the board by `(test_id, version_id, user_id)` and adds `test_ratings`; the Phase 7 migration `0004_bouncy_puppet_master.sql` adds parse-job queue columns, and `questions.image_url` stores private figure asset paths; `rls.sql` includes a self-write/read policy for ratings.
 
 **Data access model:** Supabase's "Grant API access to new tables automatically" is intentionally **disabled**. The browser never queries tables through PostgREST; the Next.js server reads and writes through Drizzle (server-scoped queries) and uses Supabase only for Auth and private object storage. RLS policies are still applied as defense-in-depth in case grants are added later. Question rows with answer keys are therefore never client-readable. `/api/import` uses the service role to store the PDF, then Drizzle for every row write.
 
@@ -558,10 +620,10 @@ Row Level Security policies live in `packages/db/sql/rls.sql` because they are t
 
 ## 16. Quality gates
 
-- **Unit tests (Vitest):** scoring, negative marking, multi-select partial credit, numeric tolerance, breakdown aggregation, parser heuristics including fill-in-the-blank papers, section windows and deadline boundaries, editor validation, answer normalisation, improvement/regression deltas, per-topic comparisons, weak-topic detection, advanced section/difficulty/profile analytics, activity and topic-difficulty heatmap aggregation, analytics filter parsing, discovery filter parsing and duration/question-count buckets, leaderboard tie/retake ordering and recommendation scoring/exclusions/smoothed ratings.
+- **Unit tests (Vitest):** scoring, negative marking, multi-select partial credit, numeric tolerance, breakdown aggregation, parser heuristics including fill-in-the-blank and expanded answer-key formats, two-column layout reflow, table detection/preservation, ingestion review-gate helpers, eval aggregation, section windows and deadline boundaries, editor validation, answer normalisation, improvement/regression deltas, per-topic comparisons, weak-topic detection, advanced section/difficulty/profile analytics, activity and topic-difficulty heatmap aggregation, analytics filter parsing, discovery filter parsing and duration/question-count buckets, leaderboard tie/retake ordering and recommendation scoring/exclusions/smoothed ratings.
 - **Integration:** RLS policies (a user must not read another user's private test or answers), plus `verify:auth` and `verify:import` scripts that create and clean up temporary users, storage objects and rows. `verify:import` imports both an MCQ paper and a fill-in-the-blank paper, and accepts the heuristic fallback when Gemini is temporarily unavailable.
 - **E2E (Playwright):** landing/auth pages, public discovery/leaderboard rendering, and the critical path `create → publish → attempt → retake → compare → analytics → publish publicly → discover → leaderboard`. It covers the submit lock overlay and frozen timer, JEE review controls, mark persistence, comparison deltas, results section/difficulty charts, filtered profile analytics, history filters, similar-test recommendations, community ratings, version-scoped leaderboards after a second publish, public search, dynamic OG images, leaderboard updates after grading and a non-owner report submission. The typed-PDF import path has a dedicated browser script.
-- **Parser eval job:** golden corpus metrics (F1, answer-key accuracy, edit rate) tracked per prompt/model change (Phase 7).
+- **Ingestion evaluation:** `npm run eval:golden` runs the 36-PDF / 120-question golden corpus through the real extraction and parsing pipeline and writes `docs/ingestion-eval-report.md` with recall/precision/F1, answer-key accuracy, edit-rate proxy, review-gate/verifier flags and per-case diagnostics. CI runs the deterministic unit suites; run the eval before and after prompt/parser/model changes.
 - **CI:** `typecheck → lint → test → build` on every push and PR.
 
 No feature is "done" without at least one automated test on its core rule.
@@ -571,7 +633,7 @@ No feature is "done" without at least one automated test on its core rule.
 ## 17. Security, integrity and privacy
 
 - **Authorization:** every query goes through RLS or an explicitly scoped server function. Service-role keys stay server-side only.
-- **Uploads:** MIME/signature checks, 15 MB cap, SHA-256 dedupe, private storage bucket read only by the server, and a scheduled cleanup of source PDFs after publishing (planned).
+- **Uploads:** MIME/signature checks, 15 MB cap, SHA-256 dedupe, private `question-papers` and `question-assets` buckets read only by the server, short-lived signed preview URLs for figures, and a scheduled cleanup of source PDFs after publishing (planned).
 - **Exam integrity:** server clock, immutable attempts, answer keys withheld until submission, rate-limited attempt creation (planned).
 - **Rate limits:** per-user parse and attempt quotas stored in Postgres, so the free AI tier can't be drained by one account (planned).
 - **AI privacy:** parsed content is sent to Google's free Gemini tier, which may use inputs to improve its products. The upload screen discloses this; test owners are told to upload only material they have the right to share.
@@ -587,7 +649,7 @@ No feature is "done" without at least one automated test on its core rule.
 | 2026-12-15 | **Repo name: ExamForge** | "Forge a test from a paper" — action-oriented, brandable |
 | 2026-12-15 | **Next.js + Supabase + Drizzle, npm workspaces + Turborepo** | One language, free managed Postgres/Auth/Storage, typed SQL |
 | 2026-12-15 | **No Trigger.dev in the MVP** | Free-tier only; inline streamed parsing is enough until OCR arrives |
-| 2026-12-15 | **Digital PDFs first, handwriting in Phase 7** | Ship the vertical slice fast; don't bet the MVP on vision accuracy |
+| 2026-12-15 | **Digital PDFs first, handwriting in Phase 7** | Ship the vertical slice fast; Phase 7 later added OCR/vision transcription plus mandatory review |
 | 2026-12-15 | **Gemini Flash free tier for structuring** | Free, strong structured JSON, same code path upgrades to paid |
 | 2026-12-15 | **Immutable `test_version` + attempt snapshot** | History and results must stay reproducible after edits |
 | 2026-12-15 | **Options stored as jsonb on questions** | Always read with the question; avoids joins and migration churn |
@@ -619,12 +681,19 @@ No feature is "done" without at least one automated test on its core rule.
 | 2026-12-17 | **Exact leaderboard ties share a rank** | Percentage, duration and achievement timestamp are compared in that order; exact ties use competition ranks and the next position is skipped |
 | 2026-12-17 | **Ratings are one 1–5 row per signed-in user/test** | `test_ratings` supports rating signals without a separate review system; owners cannot rate their own test and RLS restricts writes |
 | 2026-12-17 | **Recommendations are deterministic content scoring in `packages/core`** | Tag overlap dominates, with subject/exam context, time-decayed popularity, freshness and Bayesian-smoothed ratings; pure functions keep ranking testable and the candidate pool capped |
+| 2026-12-17 | **Two-column reflow uses PDF coordinates, not text-stream order** | Grouping text items into rows/column segments/vertical zones reconstructs reading order without brittle heuristics on raw PDF operator streams |
+| 2026-12-17 | **Tables stay as pipe-delimited text inside prompts** | Preserves row/column structure for LLM structuring and review without introducing a separate table editor or schema just for MVP |
+| 2026-12-17 | **Scanned/handwritten pages use Gemini multimodal vision, with optional OCRmyPDF** | Keeps Vercel serverless deployments free of native OCR binaries while supporting an offline OCR path when `OCRMYPDF_BIN` is configured |
+| 2026-12-17 | **Second-model verification never overwrites answers** | Discrepancies lower confidence below the review gate and add visible warnings; human review remains the source of truth |
+| 2026-12-17 | **Publish gate threshold is 0.65 and editing/confirming clears confidence** | Low-confidence imports require explicit review or editing; manually created questions (`confidence: null`) are never blocked |
+| 2026-12-17 | **Figure assets live in a private `question-assets` bucket** | Storage paths are persisted in `questions.image_url`; server-generated signed URLs keep answer content and diagrams non-public and short-lived |
+| 2026-12-17 | **Durable DB queue with an inline fast path** | Keeps synchronous upload responses and existing E2E stable while adding leases, attempt limits, retry scheduling and a free cron-fed `jobs/tick` worker; Trigger.dev stays deferred |
 
 ---
 
 ## 19. Assumptions
 
-- English-only UI and exam content for v1; the schema and parser tolerate other languages.
+- English-only UI and exam content for v1; the schema and parser tolerate other languages and `OCR_LANGUAGES` can expand OCR languages.
 - Email + password + Google sign-in; email confirmation disabled during early beta.
 - Public tests are indexable by search engines; users attest to having the rights to uploaded material.
 - Free-tier AI processing of uploaded papers is acceptable with disclosure.

@@ -1,6 +1,6 @@
 import "server-only";
 
-import { DEFAULT_TEST_SETTINGS, type TestSettings } from "@examforge/core";
+import { DEFAULT_TEST_SETTINGS, type IngestionMetadata, type TestSettings } from "@examforge/core";
 import { and, asc, count, desc, eq, inArray, isNotNull, isNull, sql } from "drizzle-orm";
 import {
   answers,
@@ -130,6 +130,7 @@ export interface EditableTestData {
   sections: SectionRow[];
   questions: QuestionRow[];
   importWarnings: string[];
+  importMeta: IngestionMetadata | null;
 }
 
 export async function getEditableTestData(
@@ -161,6 +162,7 @@ export async function getEditableTestData(
     sections: content.sections,
     questions: content.questions,
     importWarnings: job?.extracted?.warnings ?? [],
+    importMeta: job?.extracted?.meta ?? null,
   };
 }
 

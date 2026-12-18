@@ -1,3 +1,4 @@
+import { extractTables } from "./tables";
 import type {
   AnswerValue,
   Difficulty,
@@ -37,7 +38,8 @@ interface ParsedAnswer {
 
 const QUESTION_START = /^(?:Q(?:uestion)?\s*[.:]?\s*)?(\d{1,3})\s*[.):\-–—\]]\s+(.+)$/i;
 const SECTION_HEADER = /^(?:section|part)\s+[A-Z0-9]+\b[\s:.\-–—]*(.*)$/i;
-const ANSWER_HEADER = /^(?:answer\s*key|answers|answer\s*sheet|key)\b/i;
+const ANSWER_HEADER =
+  /^(?:answer\s*key|answers?\s*key|answer\s*sheet|answers|correct\s+answers?|solution\s*key|key)\b/i;
 const INLINE_ANSWER = /^(?:answer|ans|correct\s+answer|key)\s*[:\-–—]\s*(.+)$/i;
 const LETTER_OPTION = /^\(?([A-Ha-h])\)?[.)]\s+(.+)$/;
 const NUMERIC_OPTION = /^\(([1-8])\)\s+(.+)$/;
@@ -149,7 +151,13 @@ function parseAnswerKey(lines: string[], warnings: string[]): Map<string, Parsed
   const numericPattern = /(?:^|[\s,;])(\d{1,3})\s*[.):\-–—]\s*(-?\d+(?:\.\d+)?)\s*(?=$|[\s,;])/g;
 
   for (const line of lines) {
-    const trimmed = line.trim();
+    const trimmed = line
+      .replace(/\t+/g, " ")
+      .replace(/\|/g, " ")
+      .replace(/\b(?:option|choice)\s+/gi, "")
+      .replace(/\b(?:answer|ans)\s*[:=\-]\s*/gi, "")
+      .replace(/\s+/g, " ")
+      .trim();
     if (!trimmed) continue;
 
     let matched = false;
@@ -168,8 +176,6 @@ function parseAnswerKey(lines: string[], warnings: string[]): Map<string, Parsed
       matched = true;
     }
 
-    if (matched) continue;
-
     for (const match of trimmed.matchAll(numericPattern)) {
       const numeric = Number(match[2]);
       if (!Number.isFinite(numeric)) continue;
@@ -183,12 +189,17 @@ function parseAnswerKey(lines: string[], warnings: string[]): Map<string, Parsed
 
     if (matched) continue;
 
-    // Free-text answers (short answer / true-false) such as "5. inertia".
-    const freeText = /^(?:Q(?:uestion)?\s*\.?\s*)?(\d{1,3})\s*[.):\-–—]\s*(.+)$/i.exec(trimmed);
+    // Free-text answers (short answer / true-false) such as "5. inertia",
+    // and whitespace-separated cells from answer-key tables such as "5 inertia".
+    const freeText = /^(?:Q(?:uestion)?\s*\.?\s*)?(\d{1,3})(?:\s*[.):\-–—]\s*|\s+)(.+)$/i.exec(
+      trimmed,
+    );
     if (freeText) {
       const raw = freeText[2]?.trim();
       if (raw) {
-        answers.set(String(Number(freeText[1])), { raw, labels: [] });
+        const numericText = raw.replace(/,/g, "");
+        const numeric = /^-?\d+(?:\.\d+)?$/.test(numericText) ? Number(numericText) : undefined;
+        answers.set(String(Number(freeText[1])), { raw, labels: [], numeric });
       }
     }
   }
@@ -337,6 +348,7 @@ function parseQuestion(
 
   if (!matchedAnswer) {
     warnings.push(`Question ${block.number}: correct answer missing.`);
+    confidence -= 0.25;
   }
 
   if (prompt.length > 25) confidence += 0.05;
@@ -373,8 +385,15 @@ export function parsePdfText(
 ): ParsedDocument {
   const warnings: string[] = [];
   const lines: { text: string; page: number }[] = [];
+  const tableResult = extractTables(pages);
 
-  for (const page of pages) {
+  if (tableResult.tables.length > 0) {
+    warnings.push(
+      `${tableResult.tables.length} table(s) were detected and preserved as pipe-delimited rows. Check the table text in review.`,
+    );
+  }
+
+  for (const page of tableResult.pages) {
     for (const rawLine of normaliseText(page.text).split("\n")) {
       const line = rawLine.trim();
       if (isNoiseLine(line)) continue;
@@ -472,5 +491,9 @@ export function parsePdfText(
     durationMinutes: detectDuration(body.map((line) => line.text)) ?? options.durationMinutes,
     questions,
     warnings,
+    meta: {
+      mode: "typed",
+      tableCount: tableResult.tables.length,
+    },
   };
 }

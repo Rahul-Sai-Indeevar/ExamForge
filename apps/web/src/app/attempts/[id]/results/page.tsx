@@ -34,6 +34,7 @@ import { AttemptAnalytics } from "@/components/analytics/attempt-analytics";
 import { ScoreTrendChart } from "@/components/attempts/score-trend-chart";
 import { SimilarTests } from "@/components/recommendations/similar-tests";
 import { Badge, type BadgeTone } from "@/components/ui/form";
+import { signQuestionImagePaths } from "@/lib/assets";
 import { startAttemptAction } from "@/lib/attempts/actions";
 import { requireUser } from "@/lib/auth";
 import { formatDateTime, formatDuration, formatShortDate } from "@/lib/format";
@@ -169,13 +170,15 @@ export default async function ResultsPage({ params }: { params: Promise<{ id: st
     );
   }
 
-  const [test, answerRows, attemptEventRows, gradedSummaries, attemptVersion] = await Promise.all([
-    getTestById(attempt.testId),
-    getAnswersForAttempt(id),
-    getAttemptEvents(id),
-    listGradedAttemptSummariesForTest(user.id, attempt.testId),
-    getVersionById(attempt.versionId),
-  ]);
+  const [test, answerRows, attemptEventRows, gradedSummaries, attemptVersion, questionImageUrls] =
+    await Promise.all([
+      getTestById(attempt.testId),
+      getAnswersForAttempt(id),
+      getAttemptEvents(id),
+      listGradedAttemptSummariesForTest(user.id, attempt.testId),
+      getVersionById(attempt.versionId),
+      signQuestionImagePaths(snapshot.questions.map((question) => question.imageUrl)),
+    ]);
   const [testLeaderboard, similarTests] = await Promise.all([
     test && test.visibility !== "private" && test.rightsAttestedAt
       ? getTestLeaderboard(test.id, attempt.versionId, user.id, 1)
@@ -606,6 +609,17 @@ export default async function ResultsPage({ params }: { params: Promise<{ id: st
                   <p className="mt-2 text-sm leading-relaxed whitespace-pre-wrap text-slate-100">
                     {question.prompt}
                   </p>
+
+                  {question.imageUrl && questionImageUrls[question.imageUrl] ? (
+                    <div className="mt-3 rounded-lg border border-white/10 bg-black/20 p-2">
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img
+                        src={questionImageUrls[question.imageUrl]}
+                        alt={`Figure for question ${index + 1}`}
+                        className="max-h-80 w-auto rounded border border-white/10 bg-white object-contain"
+                      />
+                    </div>
+                  ) : null}
 
                   {question.options && question.options.length > 0 ? (
                     <ul className="mt-3 space-y-1.5">

@@ -15,6 +15,7 @@
     "@examforge/db": "*",
     "@examforge/ui": "*",
     "@google/genai": "^3.9.0",
+    "@napi-rs/canvas": "^0.1.100",
     "@supabase/ssr": "^0.5.2",
     "@supabase/supabase-js": "^2.47.0",
     "clsx": "^2.1.1",

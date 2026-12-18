@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { notFound, redirect } from "next/navigation";
 import { ExamRunner } from "@/components/attempts/exam-runner";
 import { buildSectionWindows, type AnswerValue } from "@examforge/core";
+import { signQuestionImagePaths } from "@/lib/assets";
 import { requireUser } from "@/lib/auth";
 import { getAnswersForAttempt, getAttemptForUser } from "@/lib/tests/queries";
 
@@ -24,6 +25,9 @@ export default async function AttemptPage({ params }: { params: Promise<{ id: st
   if (!snapshot) redirect(`/attempts/${id}/results`);
 
   const answerRows = await getAnswersForAttempt(id);
+  const questionImageUrls = await signQuestionImagePaths(
+    snapshot.questions.map((question) => question.imageUrl),
+  );
   const initialAnswers: Record<string, AnswerValue> = {};
 
   for (const row of answerRows) {
@@ -39,6 +43,7 @@ export default async function AttemptPage({ params }: { params: Promise<{ id: st
     negativeMarks: question.negativeMarks,
     sectionId: question.sectionId,
     topic: question.topic,
+    imageUrl: question.imageUrl ? questionImageUrls[question.imageUrl] : undefined,
   }));
 
   const now = Date.now();

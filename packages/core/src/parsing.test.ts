@@ -227,4 +227,62 @@ Answer: metre`,
     expect(document.questions[0]!.prompt).toContain("1.5 cm");
     expect(document.questions[1]!.prompt).toBe("Name the unit.");
   });
+
+  it("parses answer keys written as tables with Option labels and numeric answers", () => {
+    const document = parsePdfText([
+      {
+        pageNumber: 1,
+        text: `Physics Key Test
+1. SI unit of force?
+A. Joule
+B. Newton
+2. Pick the scalar.
+A. Velocity
+B. Speed
+3. 2 + 2 = ?
+4. Explain inertia in one word.
+
+Correct Answers
+| Q | Answer |
+| --- | --- |
+| 1 | Option B |
+| 2 | Option B |
+| 3 | 4 |
+| 4 | inertia |`,
+      },
+    ]);
+
+    expect(document.questions).toHaveLength(4);
+    expect(document.questions[0]!.correctAnswer).toBe("B");
+    expect(document.questions[1]!.correctAnswer).toBe("B");
+    expect(document.questions[2]!.type).toBe("numeric");
+    expect(document.questions[2]!.correctAnswer).toBe(4);
+    expect(document.questions[3]!.correctAnswer).toBe("inertia");
+    expect(document.warnings.join(" ")).not.toMatch(/answer missing/i);
+    expect(document.meta?.tableCount).toBeGreaterThan(0);
+  });
+
+  it("parses compact and Q-prefixed answer key entries across lines", () => {
+    const document = parsePdfText([
+      {
+        pageNumber: 1,
+        text: `1. First?
+A. One
+B. Two
+2. Second?
+A. Three
+B. Four
+C. Five
+3. What is 6 x 6?
+Answer Key
+Q1) b , 2: C, 3: 36`,
+      },
+    ]);
+
+    expect(document.questions).toHaveLength(3);
+    expect(document.questions[0]!.correctAnswer).toBe("B");
+    expect(document.questions[1]!.correctAnswer).toBe("C");
+    expect(document.questions[2]!.type).toBe("numeric");
+    expect(document.questions[2]!.correctAnswer).toBe(36);
+  });
 });

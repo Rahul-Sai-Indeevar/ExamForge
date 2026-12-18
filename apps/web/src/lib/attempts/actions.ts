@@ -136,6 +136,7 @@ export async function startAttemptAction(testId: string): Promise<void> {
     marks: question.marks,
     negativeMarks: question.negativeMarks,
     tolerance: question.tolerance,
+    imageUrl: question.imageUrl ?? undefined,
   }));
 
   if (settings.shuffleQuestions) {

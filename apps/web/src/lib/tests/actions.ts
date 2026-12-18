@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
+import { reviewGateError } from "@examforge/core";
 import { requireUser } from "@/lib/auth";
 import { createDefaultTest } from "@/lib/test-defaults";
 import {
@@ -90,6 +91,9 @@ export async function publishTestAction(testId: string, raw: unknown): Promise<A
 
   const rightsError = contentRightsError(parsed.data);
   if (rightsError) return { ok: false, error: rightsError };
+
+  const gateError = reviewGateError(parsed.data.questions);
+  if (gateError) return { ok: false, error: gateError };
 
   const test = await getOwnedTest(testId, user.id);
   if (!test) return { ok: false, error: "Test not found." };
