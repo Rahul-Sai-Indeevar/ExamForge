@@ -201,8 +201,6 @@ export default function HomePage() {
 
       <main className="relative z-10">
         <section className="relative mx-auto grid max-w-6xl gap-16 px-5 pt-16 pb-24 lg:grid-cols-[1.04fr_0.96fr] lg:items-center lg:pt-24">
-          <HeroConstellation />
-
           <div className="relative z-10">
             <div className="reveal-up flex flex-wrap items-center gap-3">
               <span className="eyebrow-ruled text-emerald-300">
@@ -304,6 +302,52 @@ export default function HomePage() {
               aria-hidden
             />
             <LandingShowcase />
+          </div>
+        </section>
+
+        <section
+          id="signal-map"
+          aria-labelledby="signal-map-heading"
+          className="relative scroll-mt-20 border-t border-white/5"
+        >
+          <div className="mx-auto grid max-w-6xl items-center gap-10 px-5 py-20 lg:grid-cols-[0.78fr_1.22fr] lg:gap-12 lg:py-24">
+            <div data-reveal>
+              <p className="eyebrow-ruled text-emerald-300">Signal map</p>
+              <h2
+                id="signal-map-heading"
+                className="section-heading mt-3 text-3xl font-semibold tracking-tight sm:text-4xl"
+              >
+                Every paper becomes a{" "}
+                <span className="font-editorial text-emerald-300">connected path.</span>
+              </h2>
+              <p className="mt-4 max-w-md text-slate-400">
+                Follow the flow from PDF to parse, review and timed exams. Each node keeps its
+                source, edits and results linked — nothing disappears into a black box.
+              </p>
+              <a
+                href="#how-it-works"
+                className="group mt-7 inline-flex items-center gap-2 text-sm font-semibold text-emerald-300 transition hover:text-emerald-200"
+              >
+                See how the pipeline works
+                <ArrowRight
+                  className="size-4 transition-transform duration-300 group-hover:translate-x-1"
+                  aria-hidden
+                />
+              </a>
+            </div>
+
+            <div
+              className="glow-frame card-surface relative rounded-2xl"
+              data-reveal
+              style={revealDelay(1, 80)}
+              role="img"
+              aria-label="Flowing constellation map connecting PDF upload, parsing, review and timed exams, with floating score, timer and confidence chips"
+            >
+              <div className="relative h-[340px] overflow-hidden rounded-2xl sm:h-[430px] lg:h-[500px]">
+                <div className="constellation-backdrop" aria-hidden />
+                <HeroConstellation />
+              </div>
+            </div>
           </div>
         </section>
 
