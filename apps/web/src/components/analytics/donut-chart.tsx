@@ -62,7 +62,7 @@ export function DonutChart({
           cy={CENTER}
           r={RADIUS}
           fill="none"
-          stroke="rgba(255,255,255,0.05)"
+          stroke="var(--chart-grid)"
           strokeWidth={STROKE}
         />
         <g transform={`rotate(-90 ${CENTER} ${CENTER})`}>
@@ -96,14 +96,20 @@ export function DonutChart({
           x={CENTER}
           y={CENTER - 4}
           textAnchor="middle"
-          fill="#f8fafc"
+          fill="var(--chart-ink)"
           fontSize="16"
           fontWeight="600"
         >
           {valueFormatter(total)}
         </text>
         {centerLabel ? (
-          <text x={CENTER} y={CENTER + 14} textAnchor="middle" fill="#64748b" fontSize="9">
+          <text
+            x={CENTER}
+            y={CENTER + 14}
+            textAnchor="middle"
+            fill="var(--chart-label)"
+            fontSize="9"
+          >
             {centerLabel}
           </text>
         ) : null}

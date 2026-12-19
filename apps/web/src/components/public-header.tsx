@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { Compass, GraduationCap, LogIn, Trophy } from "lucide-react";
 import { cn } from "@examforge/ui";
+import { ThemeToggle } from "@/components/theme-toggle";
 
 export function PublicHeader({
   signedIn,
@@ -15,7 +16,7 @@ export function PublicHeader({
   ];
 
   return (
-    <header className="sticky top-0 z-40 border-b border-white/6 bg-[#05080c]/70 backdrop-blur-xl">
+    <header className="sticky top-0 z-40 border-b border-white/6 bg-[var(--chrome-bg)] backdrop-blur-xl">
       <div className="mx-auto flex min-h-16 max-w-6xl flex-wrap items-center justify-between gap-3 px-5 py-3">
         <div className="flex items-center gap-5">
           <Link href="/" className="group flex items-center gap-2.5 font-semibold tracking-tight">
@@ -47,21 +48,24 @@ export function PublicHeader({
           </nav>
         </div>
 
-        {signedIn ? (
-          <Link
-            href="/dashboard"
-            className="btn-sheen ml-auto inline-flex h-9 items-center gap-1.5 rounded-lg border border-emerald-400/25 bg-emerald-400/10 px-3.5 text-sm font-medium text-emerald-200 transition-all duration-200 hover:-translate-y-0.5 hover:bg-emerald-400/15"
-          >
-            Dashboard
-          </Link>
-        ) : (
-          <Link
-            href="/login"
-            className="btn-sheen ml-auto inline-flex h-9 items-center gap-1.5 rounded-lg border border-white/15 bg-white/5 px-3.5 text-sm font-medium text-slate-200 transition-all duration-200 hover:-translate-y-0.5 hover:border-white/25 hover:bg-white/10"
-          >
-            <LogIn className="size-4" /> Log in
-          </Link>
-        )}
+        <div className="ml-auto flex items-center gap-2">
+          <ThemeToggle />
+          {signedIn ? (
+            <Link
+              href="/dashboard"
+              className="btn-sheen inline-flex h-9 items-center gap-1.5 rounded-lg border border-emerald-400/25 bg-emerald-400/10 px-3.5 text-sm font-medium text-emerald-200 transition-all duration-200 hover:-translate-y-0.5 hover:bg-emerald-400/15"
+            >
+              Dashboard
+            </Link>
+          ) : (
+            <Link
+              href="/login"
+              className="btn-sheen inline-flex h-9 items-center gap-1.5 rounded-lg border border-white/15 bg-white/5 px-3.5 text-sm font-medium text-slate-200 transition-all duration-200 hover:-translate-y-0.5 hover:border-white/25 hover:bg-white/10"
+            >
+              <LogIn className="size-4" /> Log in
+            </Link>
+          )}
+        </div>
       </div>
     </header>
   );

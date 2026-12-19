@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import localFont from "next/font/local";
+import { InteractiveEffects } from "@/components/interactive-effects";
 import { SiteAmbient } from "@/components/site-ambient";
 import "./globals.css";
 
@@ -16,6 +17,16 @@ const display = localFont({
   variable: "--font-sora",
   display: "swap",
 });
+
+const editorial = localFont({
+  src: "./fonts/instrument-serif-italic-latin.woff2",
+  weight: "400",
+  style: "italic",
+  variable: "--font-instrument-serif",
+  display: "swap",
+});
+
+const themeInitScript = `(function(){try{var t=localStorage.getItem("examforge:theme");if(t!=="light"&&t!=="dark"){t="dark";}document.documentElement.dataset.theme=t;document.documentElement.style.colorScheme=t;}catch(e){document.documentElement.dataset.theme="dark";}})();`;
 
 const appUrl = process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000";
 
@@ -54,9 +65,18 @@ export const metadata: Metadata = {
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return (
-    <html lang="en" className={`${sans.variable} ${display.variable}`}>
+    <html
+      lang="en"
+      data-theme="dark"
+      suppressHydrationWarning
+      className={`${sans.variable} ${display.variable} ${editorial.variable}`}
+    >
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: themeInitScript }} />
+      </head>
       <body className="min-h-screen antialiased">
         <SiteAmbient />
+        <InteractiveEffects />
         <div className="relative z-10 min-h-screen">{children}</div>
       </body>
     </html>

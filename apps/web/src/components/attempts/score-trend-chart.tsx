@@ -79,23 +79,23 @@ export function ScoreTrendChart({ points, ariaLabel = "Score trend chart" }: Sco
               x2={WIDTH - RIGHT}
               y1={y}
               y2={y}
-              stroke="rgba(148, 163, 184, 0.12)"
+              stroke="var(--chart-grid)"
               strokeWidth="1"
               strokeDasharray={value === 0 ? undefined : "3 5"}
             />
-            <text x={LEFT - 7} y={y + 3} textAnchor="end" fontSize="10" fill="#64748b">
+            <text x={LEFT - 7} y={y + 3} textAnchor="end" fontSize="10" fill="var(--chart-label)">
               {value}%
             </text>
           </g>
         );
       })}
 
-      {areaPath ? <path d={areaPath} fill="rgba(52, 211, 153, 0.08)" /> : null}
+      {areaPath ? <path d={areaPath} fill="var(--chart-area)" /> : null}
       {points.length > 1 ? (
         <polyline
           points={linePoints}
           fill="none"
-          stroke="#34d399"
+          stroke="var(--chart-emerald)"
           strokeWidth="2"
           strokeLinejoin="round"
           strokeLinecap="round"
@@ -120,8 +120,8 @@ export function ScoreTrendChart({ points, ariaLabel = "Score trend chart" }: Sco
               cx={coordinate.x}
               cy={coordinate.y}
               r={highlighted ? 4.5 : 3}
-              fill={highlighted ? "#fbbf24" : "#34d399"}
-              stroke="#05080c"
+              fill={highlighted ? "var(--chart-amber)" : "var(--chart-emerald)"}
+              stroke="var(--chart-surface)"
               strokeWidth="1.5"
             >
               <title>{`${point.detail ?? point.label}: ${point.value}%`}</title>
@@ -133,7 +133,7 @@ export function ScoreTrendChart({ points, ariaLabel = "Score trend chart" }: Sco
                 textAnchor={edgeAnchor}
                 fontSize="10"
                 fontWeight="600"
-                fill="#fde68a"
+                fill="var(--chart-amber)"
               >
                 {point.value}%
               </text>
@@ -144,7 +144,7 @@ export function ScoreTrendChart({ points, ariaLabel = "Score trend chart" }: Sco
                 y={HEIGHT - 8}
                 textAnchor={edgeAnchor}
                 fontSize="10"
-                fill="#64748b"
+                fill="var(--chart-label)"
               >
                 {point.label}
               </text>

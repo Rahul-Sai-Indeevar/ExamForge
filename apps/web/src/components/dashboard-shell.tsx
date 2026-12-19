@@ -5,6 +5,7 @@ import Link from "next/link";
 import { GraduationCap, LogOut, Menu, PanelLeftClose, PanelLeftOpen, X } from "lucide-react";
 import { cn } from "@examforge/ui";
 import { DashboardNav } from "@/components/dashboard-nav";
+import { ThemeToggle } from "@/components/theme-toggle";
 import { signOutAction } from "@/lib/actions/auth";
 
 type SidebarMode = "expanded" | "minimized" | "closed";
@@ -267,7 +268,7 @@ export function DashboardShell({
           data-state={mode}
           style={collapsed ? undefined : { width: `${sidebarWidth}px` }}
           className={cn(
-            "relative hidden shrink-0 overflow-hidden border-r border-white/6 bg-[#05080c]/65 backdrop-blur-xl lg:flex lg:h-dvh lg:flex-col",
+            "relative hidden shrink-0 overflow-hidden border-r border-white/6 bg-[var(--sidebar-bg)] backdrop-blur-xl lg:flex lg:h-dvh lg:flex-col",
             collapsed ? "w-20" : "",
           )}
         >
@@ -301,20 +302,25 @@ export function DashboardShell({
             )}
           >
             <ProfileCard name={name} username={username} initial={initial} collapsed={collapsed} />
-            <form action={signOutAction} className={collapsed ? "w-full" : undefined}>
-              <button
-                type="submit"
-                aria-label="Sign out"
-                title="Sign out"
-                className={cn(
-                  "flex items-center rounded-lg text-sm text-slate-400 transition hover:bg-white/5 hover:text-white",
-                  collapsed ? "h-9 w-full justify-center" : "mt-1 w-full gap-2.5 px-3 py-2",
-                )}
-              >
-                <LogOut className="size-4 shrink-0" aria-hidden />
-                {collapsed ? null : "Sign out"}
-              </button>
-            </form>
+            <div
+              className={cn("flex items-center", collapsed ? "mt-2 flex-col gap-2" : "mt-1 gap-1")}
+            >
+              <form action={signOutAction} className={collapsed ? "w-full" : "min-w-0 flex-1"}>
+                <button
+                  type="submit"
+                  aria-label="Sign out"
+                  title="Sign out"
+                  className={cn(
+                    "flex items-center rounded-lg text-sm text-slate-400 transition hover:bg-white/5 hover:text-white",
+                    collapsed ? "h-9 w-full justify-center" : "w-full gap-2.5 px-3 py-2",
+                  )}
+                >
+                  <LogOut className="size-4 shrink-0" aria-hidden />
+                  {collapsed ? null : "Sign out"}
+                </button>
+              </form>
+              <ThemeToggle compact={collapsed} />
+            </div>
           </div>
 
           {collapsed ? null : (
@@ -346,13 +352,13 @@ export function DashboardShell({
             type="button"
             aria-label="Close menu"
             onClick={() => setMobileOpen(false)}
-            className="absolute inset-0 bg-black/65 backdrop-blur-sm"
+            className="absolute inset-0 bg-[var(--overlay-bg)] backdrop-blur-sm"
           />
           <aside
             role="dialog"
             aria-modal="true"
             aria-label="Dashboard menu"
-            className="relative flex h-full w-[272px] max-w-[86vw] flex-col border-r border-white/8 bg-[#05080c]/95 shadow-2xl shadow-black/60 backdrop-blur-2xl"
+            className="relative flex h-full w-[272px] max-w-[86vw] flex-col border-r border-white/8 bg-[var(--drawer-bg)] shadow-2xl shadow-[var(--shadow-color)] backdrop-blur-2xl"
           >
             <div className="flex h-16 shrink-0 items-center justify-between border-b border-white/6 px-4">
               <Link
@@ -378,15 +384,18 @@ export function DashboardShell({
 
             <div className="shrink-0 border-t border-white/6 p-3">
               <ProfileCard name={name} username={username} initial={initial} />
-              <form action={signOutAction}>
-                <button
-                  type="submit"
-                  className="mt-1 flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-sm text-slate-400 transition hover:bg-white/5 hover:text-white"
-                >
-                  <LogOut className="size-4" aria-hidden />
-                  Sign out
-                </button>
-              </form>
+              <div className="mt-1 flex items-center gap-1">
+                <form action={signOutAction} className="min-w-0 flex-1">
+                  <button
+                    type="submit"
+                    className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-sm text-slate-400 transition hover:bg-white/5 hover:text-white"
+                  >
+                    <LogOut className="size-4" aria-hidden />
+                    Sign out
+                  </button>
+                </form>
+                <ThemeToggle />
+              </div>
             </div>
           </aside>
         </div>
@@ -395,7 +404,7 @@ export function DashboardShell({
       <div className="flex min-h-dvh min-w-0 flex-1 flex-col lg:h-dvh lg:min-h-0 lg:overflow-hidden">
         <header
           className={cn(
-            "sticky top-0 z-40 flex h-16 shrink-0 items-center justify-between gap-3 border-b border-white/6 bg-[#05080c]/80 px-4 backdrop-blur-xl lg:px-6",
+            "sticky top-0 z-40 flex h-16 shrink-0 items-center justify-between gap-3 border-b border-white/6 bg-[var(--topbar-bg)] px-4 backdrop-blur-xl lg:px-6",
             !closed && "lg:hidden",
           )}
         >
@@ -438,6 +447,7 @@ export function DashboardShell({
           </div>
 
           <div className="flex shrink-0 items-center gap-2">
+            <ThemeToggle />
             {closed ? (
               <form action={signOutAction} className="hidden lg:block">
                 <button

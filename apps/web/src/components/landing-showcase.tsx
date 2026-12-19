@@ -20,10 +20,10 @@ import {
 const SLIDE_INTERVAL_MS = 2800;
 
 const badgeTones = {
-  violet: "border-violet-400/30 bg-[#0b0f1a]/85 text-violet-200",
-  emerald: "border-emerald-400/30 bg-[#07100e]/90 text-emerald-200",
-  sky: "border-sky-400/30 bg-[#071018]/90 text-sky-200",
-  amber: "border-amber-400/30 bg-[#100e07]/90 text-amber-200",
+  violet: "border-violet-400/30 bg-[var(--chip-violet)] text-violet-200",
+  emerald: "border-emerald-400/30 bg-[var(--chip-emerald)] text-emerald-200",
+  sky: "border-sky-400/30 bg-[var(--chip-sky)] text-sky-200",
+  amber: "border-amber-400/30 bg-[var(--chip-amber)] text-amber-200",
 } as const;
 
 const controlButtonClass =
@@ -387,14 +387,14 @@ function ProfileSlide() {
         >
           <defs>
             <linearGradient id="landing-trend-stroke" x1="0" x2="1" y1="0" y2="0">
-              <stop offset="0%" stopColor="#34d399" />
-              <stop offset="55%" stopColor="#38bdf8" />
-              <stop offset="100%" stopColor="#a78bfa" />
+              <stop offset="0%" stopColor="var(--chart-emerald)" />
+              <stop offset="55%" stopColor="var(--chart-sky)" />
+              <stop offset="100%" stopColor="var(--chart-violet)" />
             </linearGradient>
           </defs>
-          <line x1="0" y1="20" x2="320" y2="20" stroke="rgb(255 255 255 / 6%)" />
-          <line x1="0" y1="44" x2="320" y2="44" stroke="rgb(255 255 255 / 6%)" />
-          <line x1="0" y1="66" x2="320" y2="66" stroke="rgb(255 255 255 / 6%)" />
+          <line x1="0" y1="20" x2="320" y2="20" stroke="var(--chart-grid)" />
+          <line x1="0" y1="44" x2="320" y2="44" stroke="var(--chart-grid)" />
+          <line x1="0" y1="66" x2="320" y2="66" stroke="var(--chart-grid)" />
           <polyline
             fill="none"
             stroke="url(#landing-trend-stroke)"
@@ -409,8 +409,8 @@ function ProfileSlide() {
               cx={cx}
               cy={cy}
               r="3"
-              fill="#07100e"
-              stroke="#34d399"
+              fill="var(--chart-surface)"
+              stroke="var(--chart-emerald)"
               strokeWidth="2"
             />
           ))}
@@ -641,7 +641,7 @@ export function LandingShowcase() {
       <div className="pointer-events-none absolute -inset-8 rounded-[36px] bg-emerald-400/10 blur-3xl" />
       <div className="pointer-events-none absolute -right-8 -bottom-8 size-48 rounded-full bg-violet-500/15 blur-3xl" />
 
-      <div className="glow-frame card-surface relative overflow-hidden rounded-2xl p-5 shadow-2xl shadow-black/50">
+      <div className="glow-frame card-surface relative overflow-hidden rounded-2xl p-5 shadow-2xl shadow-[color:var(--shadow-color)]">
         <div className="preview-scan" aria-hidden="true" />
 
         <div role="region" aria-roledescription="carousel" aria-label="ExamForge product preview">
@@ -723,11 +723,11 @@ export function LandingShowcase() {
       </div>
 
       <div
-        className={`pointer-events-none absolute -top-3 -right-3 hidden items-center gap-1.5 rounded-full border px-3 py-1.5 text-[11px] font-medium shadow-xl shadow-black/40 backdrop-blur md:flex ${topTone}`}
+        className={`pointer-events-none absolute -top-3 -right-3 hidden items-center gap-1.5 rounded-full border px-3 py-1.5 text-[11px] font-medium shadow-xl shadow-[color:var(--shadow-color)] backdrop-blur md:flex ${topTone}`}
       >
         <TopIcon className="size-3.5" aria-hidden /> {current.topBadge}
       </div>
-      <div className="pointer-events-none absolute -bottom-4 -left-4 hidden items-center gap-2 rounded-xl border border-emerald-400/25 bg-[#07100e]/90 px-3 py-2 text-[11px] font-medium text-emerald-200 shadow-xl shadow-black/40 backdrop-blur sm:flex">
+      <div className="pointer-events-none absolute -bottom-4 -left-4 hidden items-center gap-2 rounded-xl border border-emerald-400/25 bg-[var(--chip-emerald)] px-3 py-2 text-[11px] font-medium text-emerald-200 shadow-xl shadow-[color:var(--shadow-color)] backdrop-blur sm:flex">
         <span className="status-pulse" aria-hidden /> {current.bottomBadge}
       </div>
     </div>

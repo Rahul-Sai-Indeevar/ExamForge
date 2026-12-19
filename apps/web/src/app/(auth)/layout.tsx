@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { GraduationCap } from "lucide-react";
+import { ThemeToggle } from "@/components/theme-toggle";
 
 export default function AuthLayout({ children }: { children: React.ReactNode }) {
   return (
@@ -14,9 +15,15 @@ export default function AuthLayout({ children }: { children: React.ReactNode }) 
           </span>
           <span className="text-[15px]">ExamForge</span>
         </Link>
-        <Link href="/" className="text-sm text-slate-400 transition hover:text-white">
-          Back to home
-        </Link>
+        <div className="flex items-center gap-2">
+          <ThemeToggle />
+          <Link
+            href="/"
+            className="rounded-lg px-3 py-2 text-sm text-slate-400 transition hover:text-white"
+          >
+            Back to home
+          </Link>
+        </div>
       </header>
 
       <main className="relative z-10 flex flex-1 items-center justify-center px-5 py-12">

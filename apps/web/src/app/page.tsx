@@ -1,8 +1,12 @@
+import type { CSSProperties } from "react";
 import Link from "next/link";
+import { HeroConstellation } from "@/components/hero-constellation";
 import { LandingShowcase } from "@/components/landing-showcase";
+import { ThemeToggle } from "@/components/theme-toggle";
 import {
   ArrowRight,
   BarChart3,
+  BookOpen,
   BookOpenCheck,
   FileUp,
   Github,
@@ -17,6 +21,15 @@ import {
 } from "lucide-react";
 
 const repoUrl = "https://github.com/Rahul-Sai-Indeevar/ExamForge";
+
+const tickerItems = [
+  "Phase 8 · AI test generation live",
+  "Typed, scanned & handwritten PDFs",
+  "Server-authoritative timed attempts",
+  "Section, topic & difficulty analytics",
+  "Per-test and global leaderboards",
+  "Free-tier infrastructure",
+];
 
 const features = [
   {
@@ -98,22 +111,49 @@ const featureTones = [
   "bg-sky-400/10 text-sky-300 ring-sky-400/20",
 ];
 
+function revealDelay(index: number, step = 75): CSSProperties {
+  return { "--reveal-delay": `${index * step}ms` } as CSSProperties;
+}
+
 export default function HomePage() {
   return (
     <div className="relative overflow-x-clip">
-      <div className="hero-glow pointer-events-none absolute inset-x-0 top-0 h-[720px]" />
-      <div className="bg-grid pointer-events-none absolute inset-x-0 top-0 h-[720px]" />
+      <div className="ticker-bar" aria-label="ExamForge highlights">
+        <div className="marquee flex h-8 items-center overflow-hidden">
+          <div className="marquee-track">
+            {[0, 1].map((copy) => (
+              <div key={copy} className="marquee-group" aria-hidden={copy === 1}>
+                {tickerItems.map((item) => (
+                  <span
+                    key={`${copy}-${item}`}
+                    className="inline-flex items-center gap-2.5 px-5 font-mono text-[10px] font-medium tracking-[0.16em] whitespace-nowrap text-slate-400 uppercase"
+                  >
+                    <span
+                      className="size-1 rounded-full bg-emerald-400 shadow-[0_0_8px_var(--constellation-glow)]"
+                      aria-hidden
+                    />
+                    {item}
+                  </span>
+                ))}
+              </div>
+            ))}
+          </div>
+        </div>
+      </div>
 
-      <header className="sticky top-0 z-50 border-b border-white/6 bg-[#05080c]/70 backdrop-blur-xl">
-        <nav className="mx-auto flex h-16 max-w-6xl items-center justify-between px-5">
+      <div className="hero-glow pointer-events-none absolute inset-x-0 top-0 h-[860px]" />
+      <div className="bg-grid pointer-events-none absolute inset-x-0 top-0 h-[860px]" />
+
+      <header className="sticky top-0 z-50 border-b border-white/6 bg-[var(--chrome-bg)] backdrop-blur-xl">
+        <nav className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-3 px-5">
           <Link href="/" className="group flex items-center gap-2.5 font-semibold tracking-tight">
-            <span className="brand-mark size-8 transition-transform duration-300 group-hover:scale-105">
+            <span className="brand-mark size-8 transition-transform duration-300 group-hover:scale-105 group-hover:-rotate-6">
               <GraduationCap className="size-4.5 text-emerald-300" aria-hidden />
             </span>
             <span className="text-[15px]">ExamForge</span>
           </Link>
 
-          <div className="hidden items-center gap-6 text-sm text-slate-400 md:flex">
+          <div className="hidden items-center gap-6 text-[11px] font-semibold tracking-[0.14em] text-slate-400 uppercase md:flex">
             {[
               { href: "/discover", label: "Discover" },
               { href: "/leaderboard", label: "Leaderboard" },
@@ -124,7 +164,7 @@ export default function HomePage() {
               <Link
                 key={link.href}
                 href={link.href}
-                className="relative transition after:absolute after:-bottom-1 after:left-0 after:h-px after:w-0 after:bg-emerald-300 after:transition-all after:duration-300 hover:text-white hover:after:w-full"
+                className="relative transition after:absolute after:-bottom-1.5 after:left-0 after:h-px after:w-0 after:bg-gradient-to-r after:from-emerald-300 after:to-sky-400 after:transition-all after:duration-300 hover:text-white hover:after:w-full"
               >
                 {link.label}
               </Link>
@@ -132,6 +172,7 @@ export default function HomePage() {
           </div>
 
           <div className="flex items-center gap-2">
+            <ThemeToggle />
             <a
               href={repoUrl}
               target="_blank"
@@ -143,7 +184,7 @@ export default function HomePage() {
             </a>
             <Link
               href="/login"
-              className="rounded-lg px-3 py-2 text-sm font-medium text-slate-300 transition hover:text-white"
+              className="hidden rounded-lg px-3 py-2 text-sm font-medium text-slate-300 transition hover:text-white sm:inline-flex"
             >
               Log in
             </Link>
@@ -159,72 +200,123 @@ export default function HomePage() {
       </header>
 
       <main className="relative z-10">
-        <section className="mx-auto grid max-w-6xl gap-14 px-5 pt-20 pb-24 lg:grid-cols-[1.05fr_0.95fr] lg:items-center lg:pt-28">
-          <div>
-            <span className="reveal-up inline-flex items-center gap-2 rounded-full border border-emerald-400/25 bg-emerald-400/10 px-3 py-1 text-xs font-medium text-emerald-200 shadow-[0_0_30px_-12px_rgba(52,211,153,0.8)]">
-              <span className="status-pulse" aria-hidden />
-              <span className="text-sheen">Phase 8 complete · AI test generation live</span>
-            </span>
+        <section className="relative mx-auto grid max-w-6xl gap-16 px-5 pt-16 pb-24 lg:grid-cols-[1.04fr_0.96fr] lg:items-center lg:pt-24">
+          <HeroConstellation />
 
-            <h1 className="reveal-up reveal-delay-1 mt-6 text-4xl font-semibold tracking-tight text-balance sm:text-5xl lg:text-[56px] lg:leading-[1.05]">
-              <span className="text-gradient">Forge a timed mock test</span>
-              <br />
-              out of any question paper.
+          <div className="relative z-10">
+            <div className="reveal-up flex flex-wrap items-center gap-3">
+              <span className="eyebrow-ruled text-emerald-300">
+                Engineering exam practice / 008
+              </span>
+              <span className="inline-flex items-center gap-2 rounded-full border border-emerald-400/25 bg-emerald-400/10 px-3 py-1 text-xs font-medium text-emerald-200 shadow-[0_0_30px_-12px_rgba(52,211,153,0.8)]">
+                <span className="status-pulse" aria-hidden />
+                <span className="text-sheen">Phase 8 complete · AI test generation live</span>
+              </span>
+            </div>
+
+            <h1 className="reveal-up reveal-delay-1 mt-7 text-[44px] leading-[0.98] font-semibold tracking-[-0.045em] text-balance text-slate-50 sm:text-6xl lg:text-[72px]">
+              <span className="block">
+                Forge a <span className="text-gradient">timed</span>{" "}
+              </span>
+              <span className="relative inline-block w-fit">
+                <span className="font-editorial text-[1.08em] font-normal text-emerald-300">
+                  mock test
+                </span>
+                <svg
+                  className="hero-underline"
+                  viewBox="0 0 320 14"
+                  preserveAspectRatio="none"
+                  aria-hidden="true"
+                >
+                  <defs>
+                    <linearGradient id="hero-underline-gradient" x1="0" x2="1">
+                      <stop offset="0%" stopColor="var(--chart-emerald)" />
+                      <stop offset="55%" stopColor="var(--chart-sky)" />
+                      <stop offset="100%" stopColor="var(--chart-violet)" />
+                    </linearGradient>
+                  </defs>
+                  <path pathLength="1" d="M3 9 C 78 2, 176 13, 317 5" />
+                </svg>
+              </span>{" "}
+              <span className="block">out of any paper.</span>
             </h1>
 
-            <p className="reveal-up reveal-delay-2 mt-6 max-w-xl text-base leading-relaxed text-slate-400 sm:text-lg">
-              Upload a PDF of questions and answers. ExamForge turns it into a timed, auto-scored
-              exam you can attempt anytime — then retake it, track your improvement, publish it for
-              others, and climb the leaderboard.
+            <p className="reveal-up reveal-delay-2 mt-6 max-w-xl text-base leading-relaxed text-slate-400 sm:text-[17px]">
+              Upload a question-paper PDF or describe a topic. ExamForge turns it into a timed,
+              auto-scored exam you can attempt anytime — then retake it, track your improvement,
+              publish it for others, and climb the leaderboard.
             </p>
 
             <div className="reveal-up reveal-delay-3 mt-9 flex flex-wrap items-center gap-3">
               <Link
                 href="/discover"
-                className="btn-glow btn-sheen inline-flex items-center gap-2 rounded-lg bg-emerald-400 px-5 py-3 text-sm font-semibold text-emerald-950 transition-all duration-200 hover:bg-emerald-300"
+                className="btn-glow btn-sheen group inline-flex items-center gap-2 rounded-lg bg-emerald-400 px-5 py-3 text-sm font-semibold text-emerald-950 transition-all duration-200 hover:bg-emerald-300"
               >
                 Browse public tests
-                <ArrowRight className="size-4" aria-hidden />
+                <ArrowRight
+                  className="size-4 transition-transform duration-300 group-hover:translate-x-1"
+                  aria-hidden
+                />
               </Link>
               <a
                 href={`${repoUrl}#readme`}
                 target="_blank"
                 rel="noreferrer"
-                className="inline-flex items-center gap-2 rounded-lg border border-white/10 bg-white/5 px-5 py-3 text-sm font-semibold text-slate-200 transition-all duration-200 hover:-translate-y-0.5 hover:border-white/20 hover:bg-white/10"
+                className="group inline-flex items-center gap-2 rounded-lg border border-white/10 bg-white/5 px-5 py-3 text-sm font-semibold text-slate-200 transition-all duration-200 hover:-translate-y-0.5 hover:border-white/20 hover:bg-white/10"
               >
+                <BookOpen
+                  className="size-4 text-sky-300 transition-transform duration-300 group-hover:-rotate-6"
+                  aria-hidden
+                />
                 Read the architecture
               </a>
             </div>
 
-            <dl className="reveal-up reveal-delay-4 mt-12 grid grid-cols-2 gap-3 sm:grid-cols-4">
+            <dl className="reveal-up reveal-delay-4 mt-12 grid grid-cols-2 gap-2.5 sm:grid-cols-4">
               {[
-                ["Phase", "8 / 9"],
-                ["Infra cost", "$0"],
-                ["First slice", "~3 wk"],
-                ["Core tests", "unit + e2e"],
-              ].map(([label, value]) => (
+                ["08 / 09", "Phases shipped"],
+                ["$0", "Infra cost"],
+                ["~3 wk", "First slice"],
+                ["E2E", "Core test suite"],
+              ].map(([value, label]) => (
                 <div
                   key={label}
-                  className="rounded-xl border border-white/8 bg-white/[0.025] px-3 py-2.5 backdrop-blur-sm transition-colors duration-200 hover:border-emerald-400/20 hover:bg-white/[0.04]"
+                  className="group rounded-xl border border-white/8 bg-white/[0.025] px-3 py-2.5 backdrop-blur-sm transition-all duration-300 hover:-translate-y-0.5 hover:border-emerald-400/25 hover:bg-white/[0.045]"
                 >
-                  <dt className="text-[10px] tracking-wide text-slate-500 uppercase">{label}</dt>
-                  <dd className="mt-1 text-base font-semibold text-slate-100">{value}</dd>
+                  <dt className="font-mono text-[9px] tracking-[0.14em] text-slate-500 uppercase">
+                    {label}
+                  </dt>
+                  <dd className="font-display mt-1 text-lg font-semibold text-slate-100 transition-colors group-hover:text-emerald-200">
+                    {value}
+                  </dd>
                 </div>
               ))}
             </dl>
           </div>
 
-          <LandingShowcase />
+          <div className="relative z-10">
+            <div
+              className="orbit-ring -top-12 -right-10 hidden size-44 opacity-70 sm:block"
+              aria-hidden
+            />
+            <div
+              className="orbit-ring -bottom-16 -left-14 hidden size-56 opacity-40 [animation-direction:reverse] lg:block"
+              aria-hidden
+            />
+            <LandingShowcase />
+          </div>
         </section>
 
-        <section id="features" className="border-t border-white/5 bg-black/20">
+        <section
+          id="features"
+          className="relative scroll-mt-20 border-t border-white/5 bg-black/20"
+        >
           <div className="mx-auto max-w-6xl px-5 py-24">
-            <div className="max-w-2xl">
-              <p className="text-xs font-semibold tracking-widest text-emerald-300 uppercase">
-                Product
-              </p>
+            <div className="max-w-2xl" data-reveal>
+              <p className="eyebrow-ruled text-emerald-300">Product</p>
               <h2 className="section-heading mt-3 text-3xl font-semibold tracking-tight sm:text-4xl">
-                Everything a question paper is missing.
+                Everything a paper is{" "}
+                <span className="font-editorial text-emerald-300">missing.</span>
               </h2>
               <p className="mt-4 text-slate-400">
                 A paper gives you questions. ExamForge adds the timer, the marking scheme, the
@@ -234,32 +326,43 @@ export default function HomePage() {
 
             <div className="mt-12 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
               {features.map(({ icon: Icon, title, body }, index) => (
-                <div
+                <article
                   key={title}
-                  className="card-surface card-lift spotlight-card group rounded-xl p-5"
+                  data-reveal
+                  style={revealDelay(index, 65)}
+                  className="card-surface card-lift spotlight-card group relative rounded-2xl p-5"
                 >
-                  <span
-                    className={`grid size-10 place-items-center rounded-xl ring-1 transition-transform duration-300 group-hover:scale-110 ${featureTones[index % featureTones.length]}`}
-                  >
-                    <Icon className="size-4.5" aria-hidden />
-                  </span>
-                  <h3 className="mt-4 text-[15px] font-semibold text-slate-100">{title}</h3>
+                  <div className="flex items-start justify-between gap-3">
+                    <span
+                      className={`grid size-10 place-items-center rounded-xl ring-1 transition-transform duration-300 group-hover:scale-110 group-hover:-rotate-6 ${featureTones[index % featureTones.length]}`}
+                    >
+                      <Icon className="size-4.5" aria-hidden />
+                    </span>
+                    <span className="font-mono text-[10px] tracking-[0.16em] text-slate-600 transition-colors group-hover:text-emerald-300/80">
+                      0{index + 1}
+                    </span>
+                  </div>
+                  <h3 className="mt-4 text-[15px] font-semibold text-slate-100 transition-colors group-hover:text-white">
+                    {title}
+                  </h3>
                   <p className="mt-2 text-sm leading-relaxed text-slate-400">{body}</p>
-                </div>
+                </article>
               ))}
             </div>
           </div>
         </section>
 
-        <section id="how-it-works" className="border-t border-white/5">
+        <section id="how-it-works" className="relative scroll-mt-20 border-t border-white/5">
           <div className="mx-auto max-w-6xl px-5 py-24">
-            <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+            <div
+              className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between"
+              data-reveal
+            >
               <div className="max-w-xl">
-                <p className="text-xs font-semibold tracking-widest text-sky-300 uppercase">
-                  Pipeline
-                </p>
+                <p className="eyebrow-ruled text-sky-300">Pipeline</p>
                 <h2 className="section-heading mt-3 text-3xl font-semibold tracking-tight sm:text-4xl">
-                  Six steps, zero manual marking.
+                  Six steps,{" "}
+                  <span className="font-editorial text-sky-300">zero manual marking.</span>
                 </h2>
               </div>
               <p className="max-w-sm text-sm text-slate-400">
@@ -272,21 +375,28 @@ export default function HomePage() {
               {steps.map(({ icon: Icon, title, body }, index) => (
                 <li
                   key={title}
-                  className="card-surface card-lift spotlight-card group relative rounded-xl p-5"
+                  data-reveal
+                  style={revealDelay(index, 65)}
+                  className="card-surface card-lift spotlight-card group relative rounded-2xl p-5"
                 >
-                  <span className="absolute top-5 right-5 font-mono text-xs text-slate-600 transition-colors group-hover:text-emerald-300/70">
+                  <span className="absolute top-5 right-5 font-mono text-[10px] tracking-[0.16em] text-slate-600 transition-colors group-hover:text-emerald-300/80">
                     0{index + 1}
                   </span>
-                  <span className="grid size-10 place-items-center rounded-xl bg-sky-400/10 ring-1 ring-sky-400/20 transition-transform duration-300 group-hover:scale-110">
+                  <span className="grid size-10 place-items-center rounded-xl bg-sky-400/10 ring-1 ring-sky-400/20 transition-transform duration-300 group-hover:scale-110 group-hover:-rotate-6">
                     <Icon className="size-5 text-sky-300" aria-hidden />
                   </span>
-                  <h3 className="mt-4 text-[15px] font-semibold text-slate-100">{title}</h3>
+                  <h3 className="mt-4 text-[15px] font-semibold text-slate-100 transition-colors group-hover:text-white">
+                    {title}
+                  </h3>
                   <p className="mt-2 text-sm text-slate-400">{body}</p>
                 </li>
               ))}
             </ol>
 
-            <div className="glow-frame card-surface mt-8 flex flex-col gap-4 rounded-xl p-6 sm:flex-row sm:items-center sm:justify-between">
+            <div
+              className="glow-frame card-surface mt-8 flex flex-col gap-4 rounded-2xl p-6 sm:flex-row sm:items-center sm:justify-between"
+              data-reveal
+            >
               <div className="flex items-start gap-4">
                 <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-violet-400/10 shadow-[0_0_28px_-10px_rgba(167,139,250,0.7)] ring-1 ring-violet-400/20">
                   <Sparkles className="size-5 text-violet-300" aria-hidden />
@@ -309,14 +419,13 @@ export default function HomePage() {
           </div>
         </section>
 
-        <section id="roadmap" className="border-t border-white/5 bg-black/20">
+        <section id="roadmap" className="relative scroll-mt-20 border-t border-white/5 bg-black/20">
           <div className="mx-auto max-w-6xl px-5 py-24">
-            <div className="max-w-2xl">
-              <p className="text-xs font-semibold tracking-widest text-amber-300 uppercase">
-                Roadmap
-              </p>
+            <div className="max-w-2xl" data-reveal>
+              <p className="eyebrow-ruled text-amber-300">Roadmap</p>
               <h2 className="section-heading mt-3 text-3xl font-semibold tracking-tight sm:text-4xl">
-                Built phase by phase, in public.
+                Built phase by phase,{" "}
+                <span className="font-editorial text-amber-300">in public.</span>
               </h2>
               <p className="mt-4 text-slate-400">
                 Each phase ends with tests, a commit and a demo note. The first real milestone, a
@@ -325,10 +434,12 @@ export default function HomePage() {
             </div>
 
             <div className="mt-10 grid gap-2 sm:grid-cols-2">
-              {phases.map((phase) => (
+              {phases.map((phase, index) => (
                 <div
                   key={phase.n}
-                  className={`flex items-center justify-between rounded-lg border px-4 py-3 text-sm transition-all duration-200 hover:-translate-y-0.5 hover:shadow-[0_12px_32px_-22px_rgba(52,211,153,0.75)] ${
+                  data-reveal
+                  style={revealDelay(index, 28)}
+                  className={`group flex items-center justify-between rounded-lg border px-4 py-3 text-sm transition-all duration-300 hover:-translate-y-0.5 hover:shadow-[0_12px_32px_-22px_var(--shadow-color)] ${
                     phase.status === "done"
                       ? "border-emerald-400/25 bg-emerald-400/[0.07] text-emerald-100"
                       : phase.status === "next"
@@ -338,9 +449,9 @@ export default function HomePage() {
                 >
                   <span className="flex items-center gap-3">
                     <span
-                      className={`size-1.5 rounded-full ${
+                      className={`size-1.5 rounded-full transition-transform duration-300 group-hover:scale-125 ${
                         phase.status === "done"
-                          ? "bg-emerald-400"
+                          ? "bg-emerald-400 shadow-[0_0_10px_var(--constellation-glow)]"
                           : phase.status === "next"
                             ? "bg-sky-400"
                             : "bg-slate-600"
@@ -350,20 +461,23 @@ export default function HomePage() {
                     <span className="font-mono text-xs opacity-60">{phase.n.padStart(2, "0")}</span>
                     {phase.name}
                   </span>
-                  <span className="text-[11px] tracking-wide uppercase opacity-70">
+                  <span className="font-mono text-[10px] tracking-[0.12em] uppercase opacity-70">
                     {phase.status === "done" ? "Done" : phase.status === "next" ? "Next" : "Queued"}
                   </span>
                 </div>
               ))}
             </div>
 
-            <div className="mt-10 flex flex-wrap items-center gap-3">
+            <div className="mt-10 flex flex-wrap items-center gap-3" data-reveal>
               <Link
                 href="/signup"
-                className="btn-sheen inline-flex items-center gap-2 rounded-lg bg-white px-5 py-3 text-sm font-semibold text-slate-950 shadow-[0_12px_30px_-14px_rgba(255,255,255,0.45)] transition-all duration-200 hover:-translate-y-0.5 hover:bg-slate-200"
+                className="btn-sheen group inline-flex items-center gap-2 rounded-lg bg-white px-5 py-3 text-sm font-semibold text-slate-950 shadow-[0_12px_30px_-14px_var(--shadow-color)] transition-all duration-200 hover:-translate-y-0.5 hover:bg-slate-200"
               >
                 Create a free account
-                <ArrowRight className="size-4" aria-hidden />
+                <ArrowRight
+                  className="size-4 transition-transform duration-300 group-hover:translate-x-1"
+                  aria-hidden
+                />
               </Link>
               <a
                 href={`${repoUrl}#readme`}
@@ -387,20 +501,21 @@ export default function HomePage() {
           <div className="flex items-center gap-2">
             <GraduationCap className="size-4 text-slate-400" aria-hidden />
             <span>ExamForge · built in public</span>
+            <span className="status-pulse ml-1" aria-hidden />
           </div>
           <div className="flex items-center gap-6">
-            <Link href="/login" className="hover:text-slate-300">
+            <Link href="/login" className="transition hover:text-slate-300">
               Log in
             </Link>
             <a
               href={`${repoUrl}`}
               target="_blank"
               rel="noreferrer"
-              className="hover:text-slate-300"
+              className="transition hover:text-slate-300"
             >
               GitHub
             </a>
-            <a href="/api/health" className="hover:text-slate-300">
+            <a href="/api/health" className="transition hover:text-slate-300">
               Health
             </a>
           </div>

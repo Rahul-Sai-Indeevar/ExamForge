@@ -300,8 +300,7 @@ export function TestEditor({ testId, initial, meta }: TestEditorProps) {
 
       if (publish) {
         setPublishOpen(false);
-        router.push(`/dashboard/tests/${testId}?published=1`);
-        router.refresh();
+        window.location.assign(`/dashboard/tests/${testId}?published=1`);
       } else {
         router.refresh();
       }
@@ -821,8 +820,8 @@ export function TestEditor({ testId, initial, meta }: TestEditorProps) {
       </div>
 
       {publishOpen ? (
-        <div className="fixed inset-0 z-50 grid place-items-center bg-black/70 p-4">
-          <div className="w-full max-w-md rounded-xl border border-white/10 bg-[#0a1017] p-5 shadow-2xl">
+        <div className="fixed inset-0 z-50 grid place-items-center bg-[var(--overlay-bg)] p-4 backdrop-blur-sm">
+          <div className="w-full max-w-md rounded-xl border border-white/10 bg-[var(--surface-raised)] p-5 shadow-2xl">
             <div className="flex items-center gap-2">
               <Eye className="size-4 text-emerald-300" />
               <h2 className="text-base font-semibold text-slate-100">Publish this version?</h2>

@@ -38,9 +38,9 @@ export const metadata: Metadata = {
 export const dynamic = "force-dynamic";
 
 const PERFORMANCE_SERIES = [
-  { key: "score", label: "Score", color: "#34d399" },
-  { key: "accuracy", label: "Accuracy", color: "#38bdf8" },
-  { key: "time", label: "Time share", color: "#fbbf24" },
+  { key: "score", label: "Score", color: "var(--chart-emerald)" },
+  { key: "accuracy", label: "Accuracy", color: "var(--chart-sky)" },
+  { key: "time", label: "Time share", color: "var(--chart-amber)" },
 ];
 
 function share(value: number, total: number): number {

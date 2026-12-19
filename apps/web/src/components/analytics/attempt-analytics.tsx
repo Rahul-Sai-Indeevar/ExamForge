@@ -23,9 +23,9 @@ interface AttemptAnalyticsProps {
 }
 
 const PERFORMANCE_SERIES = [
-  { key: "score", label: "Score", color: "#34d399" },
-  { key: "accuracy", label: "Accuracy", color: "#38bdf8" },
-  { key: "time", label: "Time share", color: "#fbbf24" },
+  { key: "score", label: "Score", color: "var(--chart-emerald)" },
+  { key: "accuracy", label: "Accuracy", color: "var(--chart-sky)" },
+  { key: "time", label: "Time share", color: "var(--chart-amber)" },
 ];
 
 function timeTotal(rows: PerformanceRow[]): number {

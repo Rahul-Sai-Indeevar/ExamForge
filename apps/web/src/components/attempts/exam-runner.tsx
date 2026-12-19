@@ -472,7 +472,7 @@ export function ExamRunner({
       <span className="hidden" data-testid="integrity-signal-count">
         {integritySignalCount}
       </span>
-      <header className="sticky top-0 z-30 border-b border-white/8 bg-[#05080c]/90 backdrop-blur">
+      <header className="sticky top-0 z-30 border-b border-white/8 bg-[var(--topbar-bg)] backdrop-blur">
         <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6">
           <div className="min-w-0">
             <p className="truncate text-sm font-semibold text-slate-100">{title}</p>
@@ -823,14 +823,15 @@ export function ExamRunner({
                         : answered
                           ? "border-emerald-400/40 bg-emerald-400/10 text-emerald-200"
                           : "border-white/10 bg-black/20 text-slate-400 hover:border-white/25",
-                      isCurrent && "ring-2 ring-sky-300 ring-offset-1 ring-offset-[#0a1017]",
+                      isCurrent &&
+                        "ring-2 ring-sky-300 ring-offset-1 ring-offset-[var(--surface-raised)]",
                     )}
                     aria-label={`Go to question ${index + 1}${answered ? ", answered" : ", not answered"}${isMarked ? ", marked for review" : ""}${isCurrent ? ", current" : ""}`}
                   >
                     {index + 1}
                     {isMarked && answered ? (
                       <span
-                        className="absolute -top-1 -right-1 size-2 rounded-full bg-emerald-400 ring-1 ring-[#0a1017]"
+                        className="absolute -top-1 -right-1 size-2 rounded-full bg-emerald-400 ring-1 ring-[var(--surface-raised)]"
                         aria-hidden
                       />
                     ) : null}
@@ -872,8 +873,8 @@ export function ExamRunner({
       </main>
 
       {confirming && !locked ? (
-        <div className="fixed inset-0 z-50 grid place-items-center bg-black/75 p-4">
-          <div className="w-full max-w-sm rounded-xl border border-white/10 bg-[#0a1017] p-5 shadow-2xl">
+        <div className="fixed inset-0 z-50 grid place-items-center bg-[var(--overlay-bg)] p-4 backdrop-blur-sm">
+          <div className="w-full max-w-sm rounded-xl border border-white/10 bg-[var(--surface-raised)] p-5 shadow-2xl">
             <div className="flex items-start justify-between">
               <h2 className="text-base font-semibold text-slate-100">Submit this attempt?</h2>
               <button
@@ -930,12 +931,12 @@ export function ExamRunner({
 
       {locked ? (
         <div
-          className="fixed inset-0 z-[70] grid place-items-center bg-black/75 p-4 backdrop-blur-sm"
+          className="fixed inset-0 z-[70] grid place-items-center bg-[var(--overlay-bg)] p-4 backdrop-blur-sm"
           role="status"
           aria-live="assertive"
           data-testid="submit-lock-overlay"
         >
-          <div className="flex w-full max-w-sm flex-col items-center gap-3 rounded-xl border border-emerald-400/25 bg-[#0a1017] p-6 text-center shadow-2xl">
+          <div className="flex w-full max-w-sm flex-col items-center gap-3 rounded-xl border border-emerald-400/25 bg-[var(--surface-raised)] p-6 text-center shadow-2xl">
             <Loader2 className="size-6 animate-spin text-emerald-300" aria-hidden />
             <p className="text-base font-semibold text-slate-100">Submitting your attempt…</p>
             <p className="text-sm text-slate-400">

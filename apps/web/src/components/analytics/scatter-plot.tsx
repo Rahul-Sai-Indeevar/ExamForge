@@ -31,9 +31,9 @@ function clamp(value: number, min = 0, max = 100): number {
 }
 
 function colorForScore(score: number): string {
-  if (score >= 70) return "#34d399";
-  if (score >= 40) return "#fbbf24";
-  return "#f87171";
+  if (score >= 70) return "var(--chart-emerald)";
+  if (score >= 40) return "var(--chart-amber)";
+  return "var(--chart-red)";
 }
 
 /**
@@ -54,7 +54,7 @@ export function ScatterPlot({
   return (
     <div data-testid={testId} role="img" aria-label={ariaLabel}>
       <svg viewBox={`0 0 ${WIDTH} ${HEIGHT}`} className="h-auto w-full">
-        <text x={LEFT} y={14} fill="#64748b" fontSize="10">
+        <text x={LEFT} y={14} fill="var(--chart-label)" fontSize="10">
           {yLabel} up · {xLabel} across · bubble size = questions
         </text>
 
@@ -68,7 +68,7 @@ export function ScatterPlot({
                 x2={WIDTH - RIGHT}
                 y1={y}
                 y2={y}
-                stroke="rgba(255,255,255,0.06)"
+                stroke="var(--chart-grid)"
                 strokeDasharray="3 4"
               />
               <line
@@ -76,26 +76,32 @@ export function ScatterPlot({
                 x2={x}
                 y1={TOP}
                 y2={TOP + PLOT_HEIGHT}
-                stroke="rgba(255,255,255,0.04)"
+                stroke="var(--chart-grid)"
                 strokeDasharray="3 4"
               />
-              <text x={LEFT - 7} y={y + 3} textAnchor="end" fill="#64748b" fontSize="9">
+              <text x={LEFT - 7} y={y + 3} textAnchor="end" fill="var(--chart-label)" fontSize="9">
                 {tick}
               </text>
-              <text x={x} y={HEIGHT - 16} textAnchor="middle" fill="#64748b" fontSize="9">
+              <text
+                x={x}
+                y={HEIGHT - 16}
+                textAnchor="middle"
+                fill="var(--chart-label)"
+                fontSize="9"
+              >
                 {tick}
               </text>
             </g>
           );
         })}
 
-        <line x1={LEFT} x2={LEFT} y1={TOP} y2={TOP + PLOT_HEIGHT} stroke="rgba(255,255,255,0.14)" />
+        <line x1={LEFT} x2={LEFT} y1={TOP} y2={TOP + PLOT_HEIGHT} stroke="var(--chart-axis)" />
         <line
           x1={LEFT}
           x2={WIDTH - RIGHT}
           y1={TOP + PLOT_HEIGHT}
           y2={TOP + PLOT_HEIGHT}
-          stroke="rgba(255,255,255,0.14)"
+          stroke="var(--chart-axis)"
         />
 
         {points.map((point) => {
@@ -117,7 +123,7 @@ export function ScatterPlot({
                 x={labelX}
                 y={y + 3}
                 textAnchor={labelOnLeft ? "end" : "start"}
-                fill="#cbd5e1"
+                fill="var(--chart-ink)"
                 fontSize="9"
               >
                 {point.label}
@@ -130,7 +136,7 @@ export function ScatterPlot({
           x={LEFT + PLOT_WIDTH / 2}
           y={HEIGHT - 2}
           textAnchor="middle"
-          fill="#64748b"
+          fill="var(--chart-label)"
           fontSize="9"
         >
           {xLabel} %

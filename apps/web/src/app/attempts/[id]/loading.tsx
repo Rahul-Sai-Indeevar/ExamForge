@@ -1,7 +1,7 @@
 export default function AttemptLoading() {
   return (
     <div className="min-h-screen" aria-busy="true" aria-label="Loading attempt">
-      <header className="border-b border-white/8 bg-[#05080c]/90">
+      <header className="border-b border-white/8 bg-[var(--topbar-bg)]">
         <div className="mx-auto flex h-16 max-w-6xl items-center justify-between px-4 sm:px-6">
           <div className="space-y-2">
             <div className="h-4 w-44 animate-pulse rounded bg-white/8" />

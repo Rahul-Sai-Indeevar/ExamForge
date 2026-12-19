@@ -28,15 +28,15 @@ interface HeatmapProps {
 }
 
 function countColor(value: number, max: number): string {
-  if (value <= 0 || max <= 0) return "rgba(255,255,255,0.025)";
+  if (value <= 0 || max <= 0) return "var(--heatmap-empty)";
   const alpha = 0.12 + (value / max) * 0.7;
   return `rgba(52, 211, 153, ${alpha})`;
 }
 
 function percentageColor(value: number | null): string {
-  if (value === null) return "rgba(255,255,255,0.025)";
+  if (value === null) return "var(--heatmap-empty)";
   const clamped = Math.min(100, Math.max(0, value));
-  return `hsl(${Math.round((clamped / 100) * 120)} 62% 28%)`;
+  return `hsl(${Math.round((clamped / 100) * 120)} 62% var(--heatmap-lightness))`;
 }
 
 /**
@@ -129,7 +129,7 @@ export function Heatmap({
               backgroundColor:
                 kind === "count"
                   ? `rgba(52, 211, 153, ${intensity})`
-                  : `hsl(${Math.round(intensity * 120)} 62% 28%)`,
+                  : `hsl(${Math.round(intensity * 120)} 62% var(--heatmap-lightness))`,
             }}
             aria-hidden
           />
