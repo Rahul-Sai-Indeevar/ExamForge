@@ -26,12 +26,28 @@ export default function AuthLayout({ children }: { children: React.ReactNode }) 
         </div>
       </header>
 
-      <main className="relative z-10 flex flex-1 items-center justify-center px-5 py-12">
-        {children}
+      <main
+        id="main-content"
+        className="relative z-10 flex flex-1 items-center justify-center px-5 py-12"
+      >
+        <div className="flex w-full justify-center">{children}</div>
       </main>
 
       <footer className="relative z-10 border-t border-white/5 py-6 text-center text-xs text-slate-500">
-        ExamForge · turn question papers into timed mock tests
+        <div className="mx-auto flex max-w-6xl flex-col items-center justify-between gap-2 px-5 sm:flex-row">
+          <p>ExamForge · turn question papers into timed mock tests</p>
+          <nav aria-label="Legal" className="flex items-center gap-4">
+            <Link href="/privacy" className="transition hover:text-slate-300">
+              Privacy
+            </Link>
+            <Link href="/terms" className="transition hover:text-slate-300">
+              Terms
+            </Link>
+            <Link href="/content-policy" className="transition hover:text-slate-300">
+              Content policy
+            </Link>
+          </nav>
+        </div>
       </footer>
     </div>
   );

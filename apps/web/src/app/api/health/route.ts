@@ -4,7 +4,7 @@ export function GET() {
   return Response.json({
     status: "ok",
     service: "examforge-web",
-    phase: "5",
+    phase: "9",
     time: new Date().toISOString(),
   });
 }

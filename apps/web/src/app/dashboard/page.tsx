@@ -88,7 +88,7 @@ export default async function DashboardPage() {
           <div>
             <span className="inline-flex items-center gap-2 rounded-full border border-emerald-400/25 bg-emerald-400/10 px-3 py-1 text-xs font-medium text-emerald-200 shadow-[0_0_30px_-12px_rgba(52,211,153,0.8)]">
               <span className="status-pulse" aria-hidden />
-              Phase 8 · AI test generation live
+              Phase 9 · Launch hardening live
             </span>
             <h1 className="mt-4 text-3xl font-semibold tracking-tight text-slate-50 sm:text-4xl">
               Welcome, <span className="text-gradient">{firstName}</span>.
@@ -250,10 +250,11 @@ export default async function DashboardPage() {
               border: "border-emerald-400/15",
             },
             {
-              phase: "Phase 9 next",
-              detail: "Launch hardening: load tests, moderation, accessibility, PWA and analytics",
-              dot: "bg-sky-400",
-              border: "border-sky-400/20",
+              phase: "Phase 9 live",
+              detail:
+                "Password recovery, legal pages, moderation queue, rate limits, telemetry, PWA and offline attempt backup",
+              dot: "bg-emerald-400",
+              border: "border-emerald-400/15",
             },
           ].map(({ phase, detail, dot, border }) => (
             <div

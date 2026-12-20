@@ -27,6 +27,7 @@ alter table public.leaderboard_entries enable row level security;
 alter table public.test_ratings enable row level security;
 alter table public.reports enable row level security;
 alter table public.rate_limits enable row level security;
+alter table public.telemetry_events enable row level security;
 
 do $$
 declare
@@ -39,7 +40,7 @@ begin
       and tablename in (
         'profiles', 'tests', 'test_versions', 'sections', 'questions', 'attempts',
         'answers', 'attempt_events', 'tags', 'test_tags', 'parse_jobs',
-        'leaderboard_entries', 'test_ratings', 'reports', 'rate_limits'
+        'leaderboard_entries', 'test_ratings', 'reports', 'rate_limits', 'telemetry_events'
       )
   loop
     execute format('drop policy if exists %I on public.%I', existing.policyname, existing.tablename);
@@ -201,4 +202,4 @@ create policy "reports_self_insert" on public.reports
 create policy "reports_self_read" on public.reports
   for select using (auth.uid() = reporter_id);
 
--- Rate limits are server-only; no client policies are created on purpose.
+-- Rate limits and telemetry are server-only; no client policies are created on purpose.

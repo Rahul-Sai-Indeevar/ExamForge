@@ -11,9 +11,9 @@ export const metadata: Metadata = {
 export default async function LoginPage({
   searchParams,
 }: {
-  searchParams: Promise<{ next?: string; error?: string }>;
+  searchParams: Promise<{ next?: string; error?: string; reset?: string }>;
 }) {
-  const { next, error } = await searchParams;
+  const { next, error, reset } = await searchParams;
   const configured = isSupabaseConfigured();
 
   return (
@@ -26,8 +26,20 @@ export default async function LoginPage({
       </div>
 
       {error === "link" ? (
-        <p className="mb-4 rounded-lg border border-amber-400/25 bg-amber-400/10 px-3 py-2 text-sm text-amber-200">
+        <p
+          role="alert"
+          className="mb-4 rounded-lg border border-amber-400/25 bg-amber-400/10 px-3 py-2 text-sm text-amber-200"
+        >
           That sign-in link is invalid or has expired. Try logging in again.
+        </p>
+      ) : null}
+
+      {reset === "1" ? (
+        <p
+          role="status"
+          className="mb-4 rounded-lg border border-emerald-400/25 bg-emerald-400/10 px-3 py-2 text-sm text-emerald-200"
+        >
+          Password updated. Log in with your new password.
         </p>
       ) : null}
 
@@ -36,10 +48,15 @@ export default async function LoginPage({
       </div>
 
       <p className="mt-6 text-center text-xs text-slate-500">
-        By continuing you agree to keep uploaded exam content legal to share.{" "}
-        <Link href="/#roadmap" className="text-slate-400 hover:text-slate-300">
-          Learn more
+        By continuing you agree to our{" "}
+        <Link href="/terms" className="text-slate-400 hover:text-slate-300">
+          Terms
+        </Link>{" "}
+        and{" "}
+        <Link href="/privacy" className="text-slate-400 hover:text-slate-300">
+          Privacy Policy
         </Link>
+        , and to keep uploaded exam content legal to share.
       </p>
     </div>
   );

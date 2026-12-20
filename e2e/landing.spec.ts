@@ -6,7 +6,9 @@ test.describe("Landing page", () => {
 
     await expect(page.getByRole("heading", { level: 1 })).toContainText("Forge a timed mock test");
     await expect(page.getByRole("link", { name: /github/i }).first()).toBeVisible();
-    await expect(page.getByText("Phase 8 complete", { exact: false })).toBeVisible();
+    await expect(page.getByText("Phase 9", { exact: false }).first()).toBeVisible();
+    await expect(page.getByRole("link", { name: /^privacy$/i })).toBeVisible();
+    await expect(page.getByRole("link", { name: /^content policy$/i })).toBeVisible();
   });
 
   test("shows the roadmap phases", async ({ page }) => {
@@ -41,6 +43,9 @@ test.describe("Public community pages", () => {
     const sitemapText = await sitemap.text();
     expect(sitemapText).toContain("/discover");
     expect(sitemapText).toContain("/leaderboard");
+    expect(sitemapText).toContain("/privacy");
+    expect(sitemapText).toContain("/terms");
+    expect(sitemapText).toContain("/content-policy");
   });
 });
 
@@ -52,6 +57,7 @@ test.describe("Health endpoint", () => {
     await expect(response.json()).resolves.toMatchObject({
       status: "ok",
       service: "examforge-web",
+      phase: "9",
     });
   });
 });

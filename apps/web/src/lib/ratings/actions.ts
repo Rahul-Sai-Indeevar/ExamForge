@@ -4,6 +4,8 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { getDb, testRatings } from "@examforge/db";
 import { requireUser } from "@/lib/auth";
+import { trackEvent } from "@/lib/observability";
+import { consumeRateLimit } from "@/lib/rate-limit";
 import { getTestById } from "@/lib/tests/queries";
 import type { RatingState } from "./types";
 
@@ -27,6 +29,17 @@ export async function rateTestAction(
   const parsed = ratingSchema.safeParse({ rating: formData.get("rating") });
   if (!parsed.success) return { error: "Choose a rating from 1 to 5 stars." };
 
+  const limit = await consumeRateLimit("rating:save", user.id);
+  if (!limit.allowed) {
+    await trackEvent("rate_limited", {
+      category: "action",
+      userId: user.id,
+      path: `/t/${test.slug}`,
+      payload: { scope: "rating:save" },
+    });
+    return { error: "You are rating too quickly. Please try again in a few minutes." };
+  }
+
   const db = getDb();
   await db
     .insert(testRatings)
@@ -43,5 +56,11 @@ export async function rateTestAction(
 
   revalidatePath(`/t/${test.slug}`);
   revalidatePath("/discover");
+  await trackEvent("rating_saved", {
+    category: "action",
+    userId: user.id,
+    path: `/t/${test.slug}`,
+    payload: { testId: test.id, rating: parsed.data.rating },
+  });
   return { success: "Your rating has been saved." };
 }

@@ -1,17 +1,13 @@
 import { NextResponse } from "next/server";
+import { safeNextPath } from "@/lib/redirect";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
 import { isSupabaseConfigured } from "@/lib/supabase/config";
 
-/** Handles email-confirmation and OAuth code exchanges. */
+/** Handles email-confirmation, password-reset and OAuth code exchanges. */
 export async function GET(request: Request) {
   const { searchParams, origin } = new URL(request.url);
   const code = searchParams.get("code");
-  const requestedNext = searchParams.get("next");
-
-  const next =
-    requestedNext && requestedNext.startsWith("/") && !requestedNext.startsWith("//")
-      ? requestedNext
-      : "/dashboard";
+  const next = safeNextPath(searchParams.get("next"), "/dashboard");
 
   if (!isSupabaseConfigured()) {
     return NextResponse.redirect(`${origin}/login`);

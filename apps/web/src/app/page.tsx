@@ -23,12 +23,12 @@ import {
 const repoUrl = "https://github.com/Rahul-Sai-Indeevar/ExamForge";
 
 const tickerItems = [
-  "Phase 8 · AI test generation live",
+  "Phase 9 · Launch hardening live",
   "Typed, scanned & handwritten PDFs",
   "Server-authoritative timed attempts",
   "Section, topic & difficulty analytics",
   "Per-test and global leaderboards",
-  "Free-tier infrastructure",
+  "PWA offline attempt backup",
 ];
 
 const features = [
@@ -98,7 +98,7 @@ const phases = [
   { n: "7", name: "Robust ingestion", status: "done" },
   { n: "7.5", name: "Ingestion latency", status: "done" },
   { n: "8", name: "AI generation", status: "done" },
-  { n: "9", name: "Launch", status: "next" },
+  { n: "9", name: "Launch hardening", status: "done" },
 ];
 
 const featureTones = [
@@ -199,16 +199,16 @@ export default function HomePage() {
         </nav>
       </header>
 
-      <main className="relative z-10">
+      <main id="main-content" className="relative z-10">
         <section className="relative mx-auto grid max-w-6xl gap-16 px-5 pt-16 pb-24 lg:grid-cols-[1.04fr_0.96fr] lg:items-center lg:pt-24">
           <div className="relative z-10">
             <div className="reveal-up flex flex-wrap items-center gap-3">
               <span className="eyebrow-ruled text-emerald-300">
-                Engineering exam practice / 008
+                Engineering exam practice / 009
               </span>
               <span className="inline-flex items-center gap-2 rounded-full border border-emerald-400/25 bg-emerald-400/10 px-3 py-1 text-xs font-medium text-emerald-200 shadow-[0_0_30px_-12px_rgba(52,211,153,0.8)]">
                 <span className="status-pulse" aria-hidden />
-                <span className="text-sheen">Phase 8 complete · AI test generation live</span>
+                <span className="text-sheen">Phase 9 · Launch hardening live</span>
               </span>
             </div>
 
@@ -452,7 +452,9 @@ export default function HomePage() {
                   <p className="mt-1 max-w-2xl text-sm text-slate-400">
                     Phase 7 and 7.5 add OCR, vision transcription, verified structured extraction
                     and a fast path with background queueing; Phase 8 generates review-ready tests
-                    from a topic prompt. Both stay on free AI tiers.
+                    from a topic prompt. Phase 9 adds password recovery, legal and content-policy
+                    pages, moderation, rate limits, privacy-light telemetry, PWA offline attempt
+                    backups and launch runbooks — still on free tiers.
                   </p>
                 </div>
               </div>
@@ -547,9 +549,18 @@ export default function HomePage() {
             <span>ExamForge · built in public</span>
             <span className="status-pulse ml-1" aria-hidden />
           </div>
-          <div className="flex items-center gap-6">
+          <nav aria-label="Footer" className="flex flex-wrap items-center gap-x-6 gap-y-2">
             <Link href="/login" className="transition hover:text-slate-300">
               Log in
+            </Link>
+            <Link href="/privacy" className="transition hover:text-slate-300">
+              Privacy
+            </Link>
+            <Link href="/terms" className="transition hover:text-slate-300">
+              Terms
+            </Link>
+            <Link href="/content-policy" className="transition hover:text-slate-300">
+              Content policy
             </Link>
             <a
               href={`${repoUrl}`}
@@ -562,7 +573,7 @@ export default function HomePage() {
             <a href="/api/health" className="transition hover:text-slate-300">
               Health
             </a>
-          </div>
+          </nav>
         </div>
       </footer>
     </div>

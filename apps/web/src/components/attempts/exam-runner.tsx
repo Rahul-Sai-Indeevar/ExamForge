@@ -80,16 +80,14 @@ function formatClock(totalSeconds: number): string {
   return `${String(minutes).padStart(2, "0")}:${String(rest).padStart(2, "0")}`;
 }
 
-function rethrowIfRedirect(error: unknown) {
-  if (
+function isRedirectError(error: unknown): boolean {
+  return Boolean(
     error &&
     typeof error === "object" &&
     "digest" in error &&
     typeof (error as { digest?: unknown }).digest === "string" &&
-    (error as { digest: string }).digest.startsWith("NEXT_REDIRECT")
-  ) {
-    throw error;
-  }
+    (error as { digest: string }).digest.startsWith("NEXT_REDIRECT"),
+  );
 }
 
 export function ExamRunner({
@@ -115,9 +113,12 @@ export function ExamRunner({
   const [submitting, setSubmitting] = useState(false);
   const [marked, setMarked] = useState<Record<string, boolean>>({});
   const [integritySignalCount, setIntegritySignalCount] = useState(0);
+  const [isOnline, setIsOnline] = useState(true);
   const [, startTransition] = useTransition();
   const submittedRef = useRef(false);
   const mountedRef = useRef(true);
+  const confirmDialogRef = useRef<HTMLDivElement | null>(null);
+  const previousFocusRef = useRef<HTMLElement | null>(null);
   const timersRef = useRef(new Map<string, number>());
   const pendingRef = useRef(new Map<string, { response: AnswerValue | null; version: number }>());
   const saveChainsRef = useRef(new Map<string, Promise<void>>());
@@ -128,11 +129,30 @@ export function ExamRunner({
   const storageKey = `examforge:attempt:${attemptId}`;
   const markedStorageKey = `examforge:attempt:${attemptId}:marked`;
 
+  const clearLocalBackup = useCallback(() => {
+    try {
+      window.localStorage.removeItem(storageKey);
+      window.localStorage.removeItem(markedStorageKey);
+    } catch {
+      // Ignore storage failures while leaving the results page.
+    }
+  }, [markedStorageKey, storageKey]);
+
   const persistLatest = useCallback(
     async (questionId: string) => {
       for (;;) {
         const pending = pendingRef.current.get(questionId);
         if (!pending) return;
+
+        if (typeof navigator !== "undefined" && !navigator.onLine) {
+          if (mountedRef.current) {
+            setSaveState("error");
+            setError(
+              "You are offline. Your answers are backed up on this device and will sync when you reconnect.",
+            );
+          }
+          return;
+        }
 
         try {
           const result = await saveAnswerAction({
@@ -170,7 +190,9 @@ export function ExamRunner({
         } catch {
           if (mountedRef.current) {
             setSaveState("error");
-            setError("Could not save that answer. Check your connection.");
+            setError(
+              "Could not save that answer. Your answer is backed up on this device; it will retry when the connection returns.",
+            );
           }
           return;
         }
@@ -197,6 +219,17 @@ export function ExamRunner({
   const doSubmit = useCallback(
     (automatic = false) => {
       if (submittedRef.current) return;
+
+      if (typeof navigator !== "undefined" && !navigator.onLine) {
+        setConfirming(false);
+        setError(
+          automatic
+            ? "Time is up, but you are offline. Your answers are backed up on this device — reconnect to submit for grading."
+            : "You are offline. Your answers are backed up on this device — reconnect and submit again.",
+        );
+        return;
+      }
+
       submittedRef.current = true;
       setSubmitting(true);
       setConfirming(false);
@@ -204,8 +237,6 @@ export function ExamRunner({
 
       for (const handle of timersRef.current.values()) window.clearTimeout(handle);
       timersRef.current.clear();
-      window.localStorage.removeItem(storageKey);
-      window.localStorage.removeItem(markedStorageKey);
 
       startTransition(async () => {
         try {
@@ -216,15 +247,21 @@ export function ExamRunner({
             await Promise.all(pendingIds.map((questionId) => queuePersist(questionId)));
           }
           await submitAttemptAction(attemptId);
+          clearLocalBackup();
         } catch (cause) {
-          rethrowIfRedirect(cause);
+          if (isRedirectError(cause)) {
+            clearLocalBackup();
+            throw cause;
+          }
           submittedRef.current = false;
           setSubmitting(false);
-          setError("Could not submit the attempt. Check your connection and try again.");
+          setError(
+            "Could not submit the attempt. Your answers are still backed up on this device — check your connection and try again.",
+          );
         }
       });
     },
-    [attemptId, markedStorageKey, queuePersist, startTransition, storageKey],
+    [attemptId, clearLocalBackup, queuePersist, startTransition],
   );
   submitRef.current = doSubmit;
 
@@ -295,6 +332,77 @@ export function ExamRunner({
   }, [attemptId]);
 
   useEffect(() => {
+    const updateStatus = () => setIsOnline(navigator.onLine);
+    updateStatus();
+
+    const onOnline = () => {
+      setIsOnline(true);
+      setError(null);
+      for (const questionId of Array.from(pendingRef.current.keys())) {
+        void queuePersist(questionId);
+      }
+      if (Date.now() >= deadlineRef.current && !submittedRef.current) {
+        submitRef.current(true);
+      }
+    };
+    const onOffline = () => {
+      setIsOnline(false);
+      setError(
+        "You are offline. Your answers are backed up on this device and will sync when you reconnect.",
+      );
+    };
+
+    window.addEventListener("online", onOnline);
+    window.addEventListener("offline", onOffline);
+    return () => {
+      window.removeEventListener("online", onOnline);
+      window.removeEventListener("offline", onOffline);
+    };
+  }, [queuePersist]);
+
+  useEffect(() => {
+    if (!confirming || submitting) return;
+    previousFocusRef.current =
+      document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const dialog = confirmDialogRef.current;
+    const initialFocus =
+      dialog?.querySelector<HTMLElement>("[data-autofocus]") ??
+      dialog?.querySelector<HTMLElement>("button:not([disabled])");
+    initialFocus?.focus();
+
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        setConfirming(false);
+        return;
+      }
+      if (event.key !== "Tab" || !dialog) return;
+      const focusable = Array.from(
+        dialog.querySelectorAll<HTMLElement>(
+          'button:not([disabled]), [href], input:not([disabled]), [tabindex]:not([tabindex="-1"])',
+        ),
+      ).filter((element) => element.tabIndex !== -1);
+      if (focusable.length === 0) return;
+      const first = focusable[0];
+      const last = focusable[focusable.length - 1];
+      if (!first || !last) return;
+      if (event.shiftKey && document.activeElement === first) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && document.activeElement === last) {
+        event.preventDefault();
+        first.focus();
+      }
+    };
+
+    document.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.removeEventListener("keydown", onKeyDown);
+      previousFocusRef.current?.focus();
+    };
+  }, [confirming, submitting]);
+
+  useEffect(() => {
     if (Object.keys(initialAnswers).length > 0) return;
 
     try {
@@ -304,18 +412,17 @@ export function ExamRunner({
       if (!parsed.answers || Object.keys(parsed.answers).length === 0) return;
 
       setAnswers(parsed.answers as Record<string, AnswerValue | null>);
+      for (const [questionId, response] of Object.entries(parsed.answers)) {
+        pendingRef.current.set(questionId, { response, version: ++versionRef.current });
+      }
       setSaveState("saving");
-      void Promise.all(
-        Object.entries(parsed.answers).map(([questionId, response]) =>
-          saveAnswerAction({ attemptId, questionId, response }),
-        ),
-      )
-        .then(() => setSaveState("saved"))
-        .catch(() => setSaveState("error"));
+      for (const questionId of Object.keys(parsed.answers)) {
+        void queuePersist(questionId);
+      }
     } catch {
       // Ignore a corrupted local backup.
     }
-  }, [attemptId, initialAnswers, storageKey]);
+  }, [attemptId, initialAnswers, queuePersist, storageKey]);
 
   useEffect(() => {
     try {
@@ -487,7 +594,7 @@ export function ExamRunner({
                 {activeSection.title} · {formatClock(Math.ceil(sectionRemaining))} left in section
               </p>
             ) : null}
-            <p className="mt-0.5 flex items-center gap-2 text-[11px] text-slate-500">
+            <p className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-slate-500">
               <span>
                 {answeredCount}/{questions.length} answered
               </span>
@@ -501,10 +608,18 @@ export function ExamRunner({
               <span
                 className={cn(
                   "inline-flex items-center gap-1",
-                  saveState === "error" ? "text-red-300" : "text-slate-500",
+                  !isOnline
+                    ? "text-amber-300"
+                    : saveState === "error"
+                      ? "text-red-300"
+                      : "text-slate-500",
                 )}
               >
-                {saveState === "saving" ? (
+                {!isOnline ? (
+                  <>
+                    <AlertTriangle className="size-3" /> Offline — device backup
+                  </>
+                ) : saveState === "saving" ? (
                   <>
                     <Loader2 className="size-3 animate-spin" /> Saving
                   </>
@@ -514,11 +629,28 @@ export function ExamRunner({
                   </>
                 ) : saveState === "error" ? (
                   <>
-                    <AlertTriangle className="size-3" /> Not saved
+                    <AlertTriangle className="size-3" /> Not saved — backup kept
                   </>
                 ) : (
                   "Autosave on"
                 )}
+              </span>
+              <span aria-hidden>·</span>
+              <span
+                data-testid="connection-status"
+                className={cn(
+                  "inline-flex items-center gap-1",
+                  isOnline ? "text-slate-500" : "text-amber-300",
+                )}
+              >
+                <span
+                  className={cn(
+                    "size-1.5 rounded-full",
+                    isOnline ? "bg-emerald-400" : "bg-amber-400",
+                  )}
+                  aria-hidden
+                />
+                {isOnline ? "Online" : "Offline"}
               </span>
             </p>
           </div>
@@ -556,15 +688,34 @@ export function ExamRunner({
         </div>
       </header>
 
+      {!isOnline ? (
+        <div className="mx-auto mt-3 max-w-6xl px-4 sm:px-6">
+          <p
+            role="status"
+            data-testid="offline-banner"
+            className="rounded-lg border border-amber-400/25 bg-amber-400/10 px-3 py-2 text-xs text-amber-200"
+          >
+            You are offline. Answers are saved in this browser and will sync automatically when your
+            connection returns.
+          </p>
+        </div>
+      ) : null}
+
       {error ? (
         <div className="mx-auto mt-3 max-w-6xl px-4 sm:px-6">
-          <div className="rounded-lg border border-amber-400/25 bg-amber-400/10 px-3 py-2 text-xs text-amber-200">
+          <div
+            role="alert"
+            className="rounded-lg border border-amber-400/25 bg-amber-400/10 px-3 py-2 text-xs text-amber-200"
+          >
             {error}
           </div>
         </div>
       ) : null}
 
-      <main className="mx-auto grid max-w-6xl gap-4 px-4 py-5 sm:px-6 lg:grid-cols-[1fr_240px]">
+      <main
+        id="main-content"
+        className="mx-auto grid max-w-6xl gap-4 px-4 py-5 sm:px-6 lg:grid-cols-[1fr_240px]"
+      >
         <div>
           {question ? (
             <section className="card-surface rounded-xl p-5 sm:p-6" data-testid="runner-question">
@@ -873,10 +1024,26 @@ export function ExamRunner({
       </main>
 
       {confirming && !locked ? (
-        <div className="fixed inset-0 z-50 grid place-items-center bg-[var(--overlay-bg)] p-4 backdrop-blur-sm">
-          <div className="w-full max-w-sm rounded-xl border border-white/10 bg-[var(--surface-raised)] p-5 shadow-2xl">
+        <div
+          className="fixed inset-0 z-50 grid place-items-center bg-[var(--overlay-bg)] p-4 backdrop-blur-sm"
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget) setConfirming(false);
+          }}
+        >
+          <div
+            ref={confirmDialogRef}
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="submit-dialog-title"
+            aria-describedby="submit-dialog-description"
+            tabIndex={-1}
+            data-testid="submit-dialog"
+            className="w-full max-w-sm rounded-xl border border-white/10 bg-[var(--surface-raised)] p-5 shadow-2xl outline-none"
+          >
             <div className="flex items-start justify-between">
-              <h2 className="text-base font-semibold text-slate-100">Submit this attempt?</h2>
+              <h2 id="submit-dialog-title" className="text-base font-semibold text-slate-100">
+                Submit this attempt?
+              </h2>
               <button
                 type="button"
                 onClick={() => setConfirming(false)}
@@ -886,26 +1053,29 @@ export function ExamRunner({
                 <X className="size-4" />
               </button>
             </div>
-            <p className="mt-2 text-sm text-slate-400">
-              {answeredCount} answered · {unanswered} unanswered
-              {markedCount > 0 ? ` · ${markedCount} marked for review` : ""}.
-            </p>
-            {unanswered > 0 || markedCount > 0 ? (
-              <p className="mt-2 text-xs text-amber-300">
-                {unanswered > 0 ? "Unanswered questions score zero. " : ""}
-                {markedCount > 0 ? "Marked questions are submitted like any other answer. " : ""}
-                The timer stops immediately and you cannot change answers after submitting.
+            <div id="submit-dialog-description">
+              <p className="mt-2 text-sm text-slate-400">
+                {answeredCount} answered · {unanswered} unanswered
+                {markedCount > 0 ? ` · ${markedCount} marked for review` : ""}.
               </p>
-            ) : (
-              <p className="mt-2 text-xs text-slate-500">
-                The timer stops immediately and you cannot change answers after submitting.
-              </p>
-            )}
+              {unanswered > 0 || markedCount > 0 ? (
+                <p className="mt-2 text-xs text-amber-300">
+                  {unanswered > 0 ? "Unanswered questions score zero. " : ""}
+                  {markedCount > 0 ? "Marked questions are submitted like any other answer. " : ""}
+                  The timer stops immediately and you cannot change answers after submitting.
+                </p>
+              ) : (
+                <p className="mt-2 text-xs text-slate-500">
+                  The timer stops immediately and you cannot change answers after submitting.
+                </p>
+              )}
+            </div>
             <div className="mt-5 flex justify-end gap-2">
               <button
                 type="button"
                 onClick={() => setConfirming(false)}
                 disabled={locked}
+                data-autofocus
                 className="rounded-lg border border-white/15 px-3 py-2 text-sm text-slate-300 transition hover:bg-white/5 disabled:opacity-50"
               >
                 Keep working

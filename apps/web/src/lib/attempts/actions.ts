@@ -25,6 +25,8 @@ import {
 } from "@examforge/db";
 import { requireUser } from "@/lib/auth";
 import { normaliseResponse } from "@/lib/attempts/normalise";
+import { trackEvent } from "@/lib/observability";
+import { consumeRateLimit } from "@/lib/rate-limit";
 import {
   getAnswersForAttempt,
   getAttemptForUser,
@@ -85,6 +87,17 @@ export async function startAttemptAction(testId: string): Promise<void> {
   const attemptsUsed = used?.value ?? 0;
   if (settings.attemptsAllowed !== null && attemptsUsed >= settings.attemptsAllowed) {
     redirect(`/t/${test.slug}?error=limit`);
+  }
+
+  const limit = await consumeRateLimit("attempt:start", user.id);
+  if (!limit.allowed) {
+    await trackEvent("rate_limited", {
+      category: "action",
+      userId: user.id,
+      path: `/t/${test.slug}`,
+      payload: { scope: "attempt:start" },
+    });
+    redirect(`/t/${test.slug}?error=rate_limit`);
   }
 
   const [existing] = await db
@@ -193,6 +206,16 @@ export async function startAttemptAction(testId: string): Promise<void> {
     .returning({ id: attempts.id });
 
   if (!attempt) redirect(`/t/${test.slug}?error=start`);
+
+  await trackEvent("attempt_started", {
+    userId: user.id,
+    path: `/t/${test.slug}`,
+    payload: {
+      testId: test.id,
+      attemptId: attempt.id,
+      questionCount: snapshotQuestions.length,
+    },
+  });
 
   redirect(`/attempts/${attempt.id}`);
 }
@@ -466,6 +489,17 @@ export async function submitAttemptAction(attemptId: string): Promise<void> {
         updatedAt: submittedAt,
       })
       .where(eq(profiles.id, user.id));
+  });
+
+  await trackEvent("attempt_submitted", {
+    userId: user.id,
+    path: `/attempts/${attemptId}`,
+    payload: {
+      attemptId,
+      testId: attempt.testId,
+      percentage: Math.round(graded.percentage * 10) / 10,
+      questionCount: snapshot.questions.length,
+    },
   });
 
   redirect(`/attempts/${attemptId}/results`);

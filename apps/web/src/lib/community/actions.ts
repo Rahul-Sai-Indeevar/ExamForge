@@ -5,6 +5,8 @@ import { redirect } from "next/navigation";
 import { z } from "zod";
 import { getDb, reports } from "@examforge/db";
 import { requireUser } from "@/lib/auth";
+import { trackEvent } from "@/lib/observability";
+import { consumeRateLimit } from "@/lib/rate-limit";
 import { REPORT_REASON_VALUES } from "./reasons";
 import { getTestById } from "@/lib/tests/queries";
 
@@ -20,6 +22,17 @@ export async function reportTestAction(testId: string, formData: FormData): Prom
 
   if (test.ownerId === user.id) {
     redirect(`/t/${test.slug}?error=report_owner`);
+  }
+
+  const limit = await consumeRateLimit("report:create", user.id);
+  if (!limit.allowed) {
+    await trackEvent("rate_limited", {
+      category: "action",
+      userId: user.id,
+      path: `/t/${test.slug}`,
+      payload: { scope: "report:create" },
+    });
+    redirect(`/t/${test.slug}?error=rate_limit`);
   }
 
   const parsed = reportSchema.safeParse({
@@ -50,6 +63,12 @@ export async function reportTestAction(testId: string, formData: FormData): Prom
       reporterId: user.id,
       reason: parsed.data.reason,
       details: parsed.data.details || null,
+    });
+    await trackEvent("report_created", {
+      category: "action",
+      userId: user.id,
+      path: `/t/${test.slug}`,
+      payload: { testId: test.id, reason: parsed.data.reason },
     });
   }
 

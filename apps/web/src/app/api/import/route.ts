@@ -5,6 +5,8 @@ import { getDb, parseJobs } from "@examforge/db";
 import { getCurrentUser } from "@/lib/auth";
 import { ImportError } from "@/lib/import/pipeline";
 import { enqueueParseJob, processParseJob } from "@/lib/import/queue";
+import { captureError, trackEvent } from "@/lib/observability";
+import { consumeRateLimit } from "@/lib/rate-limit";
 import { createAdminSupabaseClient } from "@/lib/supabase/admin";
 import { getTestById } from "@/lib/tests/queries";
 
@@ -37,6 +39,24 @@ export async function POST(request: Request) {
     return NextResponse.json(
       { ok: false, error: "You need to log in to import a PDF." },
       { status: 401 },
+    );
+  }
+
+  const limit = await consumeRateLimit("import:create", user.id);
+  if (!limit.allowed) {
+    await trackEvent("rate_limited", {
+      category: "action",
+      userId: user.id,
+      path: "/api/import",
+      payload: { scope: "import:create", retryAfterSeconds: limit.retryAfterSeconds },
+    });
+    return NextResponse.json(
+      {
+        ok: false,
+        error: `Too many uploads in a short time. Try again in ${Math.ceil(limit.retryAfterSeconds / 60)} minute${Math.ceil(limit.retryAfterSeconds / 60) === 1 ? "" : "s"}.`,
+        code: "rate_limited",
+      },
+      { status: 429, headers: { "Retry-After": String(limit.retryAfterSeconds) } },
     );
   }
 
@@ -105,6 +125,11 @@ export async function POST(request: Request) {
 
   const filePath = `${user.id}/${hash}.pdf`;
   let jobId: string | null = null;
+  await trackEvent("import_started", {
+    userId: user.id,
+    path: "/api/import",
+    payload: { bytes: file.size },
+  });
 
   try {
     const admin = createAdminSupabaseClient();
@@ -114,7 +139,15 @@ export async function POST(request: Request) {
     });
 
     if (uploadError) {
-      console.error("Storage upload failed:", uploadError.message);
+      await captureError("import_upload_failed", new Error(uploadError.message), {
+        userId: user.id,
+        path: "/api/import",
+      });
+      await trackEvent("import_failed", {
+        userId: user.id,
+        path: "/api/import",
+        payload: { code: "storage_upload_failed" },
+      });
       return NextResponse.json(
         { ok: false, error: "Could not store the PDF. Check storage configuration." },
         { status: 500 },
@@ -134,8 +167,24 @@ export async function POST(request: Request) {
     }
 
     if (result.deferred) {
+      await trackEvent("import_queued", {
+        userId: user.id,
+        path: "/api/import",
+        payload: { jobId: result.jobId, stage: result.stage },
+      });
       return queuedResponse(result.jobId, result.stage, result.progress);
     }
+
+    await trackEvent("import_ready", {
+      userId: user.id,
+      path: "/api/import",
+      payload: {
+        jobId: result.jobId,
+        testId: result.testId,
+        questionCount: result.questionCount,
+        pageCount: result.pageCount,
+      },
+    });
 
     return NextResponse.json({
       ok: true,
@@ -152,7 +201,14 @@ export async function POST(request: Request) {
         ? error.message
         : "The import failed. The job may be retried automatically. Please try again or upload a different PDF.";
 
-    console.error("PDF import failed:", error, jobId ? `(job ${jobId})` : "");
+    await captureError("import_failed", error, {
+      userId: user.id,
+      path: "/api/import",
+      payload: {
+        jobId,
+        code: error instanceof ImportError ? error.code : "unexpected_error",
+      },
+    });
 
     if (jobId) {
       try {
@@ -167,6 +223,11 @@ export async function POST(request: Request) {
           .limit(1);
 
         if (current && ACTIVE_JOB_STATUSES.has(current.status)) {
+          await trackEvent("import_queued", {
+            userId: user.id,
+            path: "/api/import",
+            payload: { jobId, stage: current.stage, recovered: true },
+          });
           return queuedResponse(jobId, current.stage, current.progress);
         }
       } catch (statusError) {
@@ -176,6 +237,11 @@ export async function POST(request: Request) {
 
     const status = error instanceof ImportError ? error.status : 500;
     const code = error instanceof ImportError ? error.code : "import_failed";
+    await trackEvent("import_failed", {
+      userId: user.id,
+      path: "/api/import",
+      payload: { jobId, code },
+    });
     return NextResponse.json({ ok: false, error: message, code, jobId }, { status });
   }
 }

@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { tickParseQueue } from "@/lib/import/queue";
+import { captureError } from "@/lib/observability";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -25,9 +26,17 @@ async function handle(request: Request) {
 
   try {
     const results = await tickParseQueue(limit);
+    for (const result of results) {
+      if (!result.ok) {
+        await captureError("cron_parse_job_failed", new Error(result.error ?? "Parse job failed"), {
+          path: "/api/jobs/tick",
+          payload: { jobId: result.jobId },
+        });
+      }
+    }
     return NextResponse.json({ ok: true, processed: results });
   } catch (error) {
-    console.error("Parse queue tick failed:", error);
+    await captureError("cron_tick_failed", error, { path: "/api/jobs/tick" });
     return NextResponse.json(
       { ok: false, error: "The parse queue worker failed." },
       { status: 500 },

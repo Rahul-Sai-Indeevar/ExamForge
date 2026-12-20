@@ -49,7 +49,19 @@ export function AuthForm({ mode, next = "/dashboard", configured }: AuthFormProp
         autoComplete={isSignup ? "new-password" : "current-password"}
         placeholder={isSignup ? "At least 8 characters" : "Your password"}
         error={state.fieldErrors?.password}
+        hint={isSignup ? "Use at least 8 characters." : undefined}
       />
+
+      {!isSignup ? (
+        <p className="-mt-2 text-right text-xs">
+          <Link
+            href="/forgot-password"
+            className="font-medium text-slate-400 transition hover:text-emerald-300"
+          >
+            Forgot password?
+          </Link>
+        </p>
+      ) : null}
 
       <input type="hidden" name="next" value={next} />
 

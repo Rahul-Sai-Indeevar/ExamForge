@@ -9,13 +9,22 @@ import {
   History,
   LayoutDashboard,
   Settings,
+  ShieldAlert,
   Sparkles,
   Trophy,
   Upload,
+  type LucideIcon,
 } from "lucide-react";
 import { cn } from "@examforge/ui";
 
-const items = [
+interface NavItem {
+  label: string;
+  href: string;
+  icon: LucideIcon;
+  soon?: boolean;
+}
+
+const items: NavItem[] = [
   { label: "Overview", href: "/dashboard", icon: LayoutDashboard },
   { label: "My tests", href: "/dashboard/tests", icon: FileText },
   { label: "Import PDF", href: "/dashboard/import", icon: Upload },
@@ -27,18 +36,29 @@ const items = [
   { label: "Settings", href: "/dashboard/settings", icon: Settings, soon: true },
 ];
 
+const adminItem: NavItem = {
+  label: "Admin & reports",
+  href: "/dashboard/admin",
+  icon: ShieldAlert,
+};
+
 export function DashboardNav({
   collapsed = false,
   onNavigate,
+  isAdmin = false,
 }: {
   collapsed?: boolean;
   onNavigate?: () => void;
+  isAdmin?: boolean;
 }) {
   const pathname = usePathname();
+  const visibleItems = isAdmin
+    ? [...items.slice(0, -1), adminItem, items[items.length - 1]!]
+    : items;
 
   return (
     <nav aria-label="Dashboard" className={cn("space-y-1 py-4", collapsed ? "px-2.5" : "px-3")}>
-      {items.map(({ label, href, icon: Icon, soon }) => {
+      {visibleItems.map(({ label, href, icon: Icon, soon }) => {
         if (soon) {
           return (
             <span

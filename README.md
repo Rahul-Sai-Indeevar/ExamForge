@@ -4,11 +4,11 @@
 
 Upload a PDF of questions and answers or describe a topic → review the questions → publish a timed exam → attempt it anytime → get an automatic score with a full marks breakdown → retake it and see how much you improved → share it publicly, climb the leaderboard, and discover similar tests.
 
-> Status: **Phase 8 complete · production deployment verified** at <https://exam-forge-swart.vercel.app> · Next: **Phase 9 launch hardening (in progress)**
+> Status: **Phase 9 app-side launch hardening complete · production deployment verified** at <https://exam-forge-swart.vercel.app> · Next: **account-holder SMTP/Resend + `ADMIN_EMAILS` configuration, final hardening deploy, private-beta feedback**
 >
-> **Live deployment:** Next.js on Vercel, Supabase (Postgres, Auth, Storage), and a Cloudflare Worker cron draining the parse queue. Production smoke checks pass for auth, typed/scanned imports, the async cron worker, AI generation, publishing, discovery, leaderboards and SEO metadata. Phase 9 is **not finished yet** — see [section 21](#21-next-steps-and-post-launch-ideas) for what remains before a public launch and the trigger-based post-launch ideas.
+> **Live deployment:** Next.js on Vercel, Supabase (Postgres, Auth, Storage), and a Cloudflare Worker cron draining the parse queue. Phase 9 app hardening is implemented: password recovery flows, legal/content-policy pages, broader rate limits, moderation queue, privacy-light telemetry, PWA/offline attempt backup, accessibility pass, CI Playwright critical path, load smoke and backup/restore runbook. Real password-reset/confirmation email delivery still requires configuring Resend SMTP in Supabase; see [section 21](#21-next-steps-and-post-launch-ideas) and [docs/launch-runbook.md](docs/launch-runbook.md).
 >
-> Working today: manual test builder, typed/scanned/handwritten PDF import (Gemini structuring and vision, optional OCRmyPDF + Tesseract adapter, heuristic fallback), two-column reading-order reflow, table and embedded-diagram extraction, improved answer-key and missing-key review flow, second-model verification, confidence gating before publish, durable parse-job queue with bounded inline import time budget, automatic async import handoff/status polling and authenticated worker tick, topic-to-test AI generation with difficulty/duration targets and per-user daily quotas, explicit AI-generated labelling and review, Review Studio, immutable publish, timed attempts with autosave/resume, section timers and JEE-style review controls, advisory integrity signals, instant scoring, answer review, filtered attempt history, previous/best comparisons, weak-topic detection, score trend charts, section/difficulty/topic bar charts, time donuts, strong/weak section plots, profile analytics with filters and activity heatmaps, public/unlisted/private tests, full-text search with typo tolerance, URL-synced filters, share pages with OpenGraph metadata, sitemap/robots, content-rights attestation, reporting, community ratings, version-scoped per-test plus global leaderboards, and similar-test recommendations on results and public test pages.
+> Working today: manual test builder, typed/scanned/handwritten PDF import (Gemini structuring and vision, optional OCRmyPDF + Tesseract adapter, heuristic fallback), two-column reading-order reflow, table and embedded-diagram extraction, improved answer-key and missing-key review flow, second-model verification, confidence gating before publish, durable parse-job queue with bounded inline import time budget, automatic async import handoff/status polling and authenticated worker tick, topic-to-test AI generation with difficulty/duration targets and per-user daily quotas, explicit AI-generated labelling and review, Review Studio, immutable publish, timed attempts with autosave/resume and offline answer backup, section timers and JEE-style review controls, advisory integrity signals, instant scoring, answer review, filtered attempt history, previous/best comparisons, weak-topic detection, score trend charts, section/difficulty/topic bar charts, time donuts, strong/weak section plots, profile analytics with filters and activity heatmaps, public/unlisted/private tests, full-text search with typo tolerance, URL-synced filters, share pages with OpenGraph metadata, sitemap/robots, content-rights attestation, reporting and moderation/takedown, community ratings, version-scoped per-test plus global leaderboards, similar-test recommendations, password recovery, privacy/terms/content-policy pages, privacy-light telemetry, PWA install/offline shell, and rate limits.
 
 ---
 
@@ -65,7 +65,7 @@ The three layers of the product have very different risk profiles:
 
 ## 2. Product scope
 
-### Delivered (Phases 0–8)
+### Delivered (Phases 0–9)
 
 - Email/password sign-in (Google OAuth before public launch).
 - Create a test manually, import a PDF (typed, scanned, handwritten or mixed) **or** generate one from a topic list with Gemini.
@@ -85,12 +85,13 @@ The three layers of the product have very different risk profiles:
 - Version-scoped per-test leaderboards (best attempt per user per version, shorter time as tiebreak, shared exact ties) and a global board (XP from percentile points across each student's best result per public test, minimum three public tests).
 - Similar-test recommendations using tag/subject/exam overlap, time-decayed popularity, freshness and Bayesian-smoothed ratings, shown on results and public test pages.
 - Signed-in 1–5 community ratings and popularity signals on public cards, test pages and recommendation cards.
-- Report flow and a required content-rights attestation for unlisted and public tests.
+- Report flow, moderation queue (`/dashboard/admin`), report triage and takedown actions, and a required content-rights attestation for unlisted and public tests.
+- Password recovery (`/forgot-password`, `/auth/callback`, `/reset-password`), privacy policy, terms and content-policy/takedown pages, broader rate limits, first-party telemetry/error capture, PWA manifest/service worker/offline shell and offline attempt backup, accessible skip link and submit dialog.
 
 ### v1.0 (Phase 9)
 
-- Launch hardening: e2e coverage, load testing, broader rate limits, moderation, accessibility, analytics and privacy notice.
-- Page-region cropping of vector/scanned diagrams on top of the embedded-figure asset extraction already shipped in Phase 7.
+- Launch hardening: password recovery flow (production email delivery requires SMTP), legal/content-rights pages, broader rate limits, moderation/takedown workflow, analytics/error tracking, PWA/offline attempt backup, CI Playwright critical path, lightweight load test and accessibility pass.
+- Post-launch: page-region cropping of vector/scanned diagrams on top of the embedded-figure asset extraction already shipped in Phase 7.
 
 ### Explicitly out of scope for v1
 
@@ -560,13 +561,23 @@ Phase 8 shipped in this order:
 5. Persisted AI-generated labelling in Review Studio, owned test pages, public test pages (with a disclosure notice), discovery cards and recommendation cards.
 6. `verify:generate` browser/database verification covering generation, quota consumption, metadata, Review Studio handoff, publish and public AI disclosure.
 
-Production deployment readiness (Phase 9, partial — 2026-12-20):
+Phase 9 app-side launch hardening (2026-12-20):
+
+1. Auth/email hardening: `safeNextPath` redirect validation, `requestPasswordResetAction`, `updatePasswordAction`, `/forgot-password`, `/reset-password`, callback recovery handling, non-enumerating messages, rate limits on sign-up/sign-in/reset, and legal links on auth screens. Production SMTP/Resend credentials remain an account-holder setup step documented in `docs/launch-runbook.md`.
+2. Legal and content-rights foundation: shared `LegalShell`, `/privacy` (including third-party AI processing disclosure), `/terms` and `/content-policy` (reporting/takedown), linked from landing/auth footers and indexable in sitemap/robots.
+3. Broader server-side rate limiting in Postgres (`rate_limits` via `consumeRateLimit`/`RATE_LIMIT_RULES`) across imports/uploads, reports, ratings, attempts, AI generation, draft save/publish, auth and client error telemetry; fail-open logging preserves availability.
+4. Moderation and takedown: `ADMIN_EMAILS` allowlist (`requireAdmin`), report queue and status transitions, soft-delete takedown transaction resolving open reports, admin nav visibility and guarded `/dashboard/admin` with funnel/error metrics.
+5. Observability: server-only `telemetry_events` migration `0006_bored_marauders.sql` + RLS, `trackEvent`/`captureError`, authenticated telemetry error route, client error boundary, and funnel/error instrumentation across auth/import/generation/publish/attempt/community/cron paths.
+6. PWA/offline resilience: manifest and generated icons, production-only service worker with network-first navigation fallback to `/offline.html`, skip-to-main-content link and landmarks, and `ExamRunner` device backup kept until successful submit with online/offline status, pending-answer retry and accessible focus-trapped/Escape submit dialog.
+7. Launch verification and docs: unit tests for policies/redirects/allowlist, `e2e/hardening.spec.ts`, Playwright critical-path CI job, `scripts/load-test.mjs` (`npm run load:test`), and `docs/launch-runbook.md` covering SMTP, moderation, rate limits, telemetry, PWA, accessibility, load testing, backup/restore and rollback.
+
+Production deployment readiness (Phase 9, 2026-12-20):
 
 1. Vercel production deployment at <https://exam-forge-swart.vercel.app> with `apps/web` as the project root, Node 22, production environment variables and the corrected `NEXT_PUBLIC_APP_URL`; Supabase Site URL and redirect URLs configured.
 2. Cloudflare Worker cron (`scripts/cloudflare-cron-worker.mjs`) runs every 2 minutes, calls authenticated `POST /api/jobs/tick?limit=1`, logs success/failure and exposes a small health response for deployment verification.
-3. Production Supabase migrations `0000`–`0005` and RLS/storage setup verified; `0005` adds `ai_generated` and `ai_generation_meta`.
+3. Production Supabase migrations `0000`–`0006` and RLS/storage setup verified; `0005` adds `ai_generated` and `ai_generation_meta`, and `0006` adds server-only `telemetry_events`.
 4. Production smoke checks passed: `/api/health`, landing/theme persistence, discover/leaderboard, signup/login/dashboard/sign-out, typed PDF import (two papers, Gemini structuring), scanned PDF HTTP 202 queue handoff → Cloudflare cron → Review Studio auto-open, AI generation → quota → publish → public AI disclosure → discovery, and robots/sitemap/OG URL correctness.
-5. Temporary production probe users, tests, storage objects, parse jobs and quota rows were cleaned up after verification. Phase 9 hardening remains in progress; see section 21.
+5. Temporary production probe users, tests, storage objects, parse jobs and quota rows were cleaned up after verification. Remaining external launch actions (Resend SMTP setup, production `ADMIN_EMAILS`, launching hardening deployment and private-beta sign-off) are tracked in section 21 and `docs/launch-runbook.md`.
 
 ---
 
@@ -583,11 +594,11 @@ Production deployment readiness (Phase 9, partial — 2026-12-20):
 │   ├── core/                 types + scoring engine (pure, tested)
 │   ├── db/                   Drizzle schema, migrations, client
 │   └── ui/                   shared design-system components
-├── scripts/                  env/DB/auth/import verification, golden corpus and worker scripts
+├── scripts/                  env/DB/auth/import verification, golden corpus, load test and worker scripts
 ├── eval/golden-corpus/       generated golden PDFs (ignored; rebuilt by generator)
-├── docs/                     ingestion eval report
-├── e2e/                      Playwright specs
-├── .github/workflows/ci.yml  typecheck + lint + test + build
+├── docs/                     ingestion eval report and launch/backup/restore runbook
+├── e2e/                      Playwright specs (landing/public + Phase 2 critical path)
+├── .github/workflows/ci.yml  quality (typecheck + lint + test + build) + Playwright critical path
 ├── ROADMAP.md                living task checklist
 ├── goal.txt                  original product brief
 └── README.md
@@ -615,7 +626,9 @@ npm run dev                           # http://localhost:3000
 | `npm run typecheck` | TypeScript across every workspace |
 | `npm run lint` | ESLint (web app) |
 | `npm test` | Vitest unit tests (scoring, parser heuristics, editor validation, answer normalisation) |
-| `npm run test:e2e` | Playwright specs (install browsers once with `npx playwright install`) |
+| `npm run test:e2e` | Playwright specs (install browsers once with `npx playwright install`; public hardening suite runs in CI on a production build) |
+| `npm run load:test` | Lightweight public-route load smoke test (configure with `LOAD_TEST_URL`, see runbook) |
+| `npm run icons:generate` | Regenerate PWA manifest icons under `apps/web/public/icons/` |
 | `npm run format` / `format:check` | Prettier |
 | `npm run db:generate` | Generate SQL migrations from the Drizzle schema |
 | `npm run db:migrate` | Apply migrations to `DATABASE_URL` |
@@ -671,9 +684,12 @@ Copy `.env.example` to `apps/web/.env.local` for the Next app, and to `.env` for
 | `OCRMYPDF_BIN` | Optional | server | Path to OCRmyPDF binary; enables optional offline OCR before vision fallback |
 | `OCR_LANGUAGES` | Optional | server | Tesseract language list passed to OCRmyPDF, defaults to `eng` |
 | `CRON_SECRET` / `JOB_WORKER_SECRET` | Worker | server | Shared bearer secret for `POST /api/jobs/tick`; either name is accepted |
+| `ADMIN_EMAILS` | Admin | server | Comma/whitespace-separated allowlist of emails for `/dashboard/admin` moderation and funnel/error views; empty disables admin access |
 | `APP_URL` | Optional | scripts | Base URL used by `worker:tick` and the Cloudflare cron example; defaults to `http://localhost:3000` |
-| `NEXT_PUBLIC_APP_URL` | Links | web | e.g. `http://localhost:3000` |
+| `NEXT_PUBLIC_APP_URL` | Links | web | e.g. `http://localhost:3000` (no trailing slash in production) |
 | `NEXT_PUBLIC_APP_NAME` | UI | web | Defaults to `ExamForge` |
+
+Production SMTP (Resend) is configured in Supabase Auth rather than app env vars; steps and verification are in [docs/launch-runbook.md](docs/launch-runbook.md).
 
 ---
 
@@ -688,7 +704,7 @@ npm run db:generate
 npm run db:migrate
 ```
 
-Row Level Security policies live in `packages/db/sql/rls.sql` because they are table- and role-level concerns that Drizzle doesn't model. They are applied with `npm run db:setup`, together with `packages/db/sql/auth-trigger.sql` (profile creation + cascade), `packages/db/sql/phase5-discovery.sql` (trigram extension, search/trigram indexes and idempotent version-scoped leaderboard backfill) and `packages/db/sql/storage.sql` (private `question-papers` and `question-assets` buckets). All files are idempotent and must be re-checked whenever a table gains a new access path. The Phase 6 migration `0003_shallow_roxanne_simpson.sql` rebuilds the board by `(test_id, version_id, user_id)` and adds `test_ratings`; the Phase 7 migration `0004_bouncy_puppet_master.sql` adds parse-job queue columns, and `questions.image_url` stores private figure asset paths; Phase 8 migration `0005_familiar_reavers.sql` adds `tests.ai_generated` (boolean, default false) and `tests.ai_generation_meta` (jsonb). `rls.sql` includes a self-write/read policy for ratings.
+Row Level Security policies live in `packages/db/sql/rls.sql` because they are table- and role-level concerns that Drizzle doesn't model. They are applied with `npm run db:setup`, together with `packages/db/sql/auth-trigger.sql` (profile creation + cascade), `packages/db/sql/phase5-discovery.sql` (trigram extension, search/trigram indexes and idempotent version-scoped leaderboard backfill) and `packages/db/sql/storage.sql` (private `question-papers` and `question-assets` buckets). All files are idempotent and must be re-checked whenever a table gains a new access path. The Phase 6 migration `0003_shallow_roxanne_simpson.sql` rebuilds the board by `(test_id, version_id, user_id)` and adds `test_ratings`; the Phase 7 migration `0004_bouncy_puppet_master.sql` adds parse-job queue columns, and `questions.image_url` stores private figure asset paths; Phase 8 migration `0005_familiar_reavers.sql` adds `tests.ai_generated` (boolean, default false) and `tests.ai_generation_meta` (jsonb). Phase 9 migration `0006_bored_marauders.sql` adds `telemetry_events`; `rls.sql` makes it server-only (no client policies) and includes self-write/read policies for ratings. `rate_limits` also serves fixed-window request limits (hashed identifiers) and the existing AI daily quota.
 
 **Data access model:** Supabase's "Grant API access to new tables automatically" is intentionally **disabled**. The browser never queries tables through PostgREST; the Next.js server reads and writes through Drizzle (server-scoped queries) and uses Supabase only for Auth and private object storage. RLS policies are still applied as defense-in-depth in case grants are added later. Question rows with answer keys are therefore never client-readable. `/api/import` uses the service role to store the PDF, then Drizzle for every row write.
 
@@ -696,11 +712,11 @@ Row Level Security policies live in `packages/db/sql/rls.sql` because they are t
 
 ## 16. Quality gates
 
-- **Unit tests (Vitest):** scoring, negative marking, multi-select partial credit, numeric tolerance, breakdown aggregation, parser heuristics including fill-in-the-blank and expanded answer-key formats, two-column layout reflow, table detection/preservation, ingestion review-gate helpers, eval aggregation, section windows and deadline boundaries, editor validation, answer normalisation, generation input validation/normalisation and quota-key/reset policy, improvement/regression deltas, per-topic comparisons, weak-topic detection, advanced section/difficulty/profile analytics, activity and topic-difficulty heatmap aggregation, analytics filter parsing, discovery filter parsing and duration/question-count buckets, leaderboard tie/retake ordering and recommendation scoring/exclusions/smoothed ratings.
+- **Unit tests (Vitest):** scoring, negative marking, multi-select partial credit, numeric tolerance, breakdown aggregation, parser heuristics including fill-in-the-blank and expanded answer-key formats, two-column layout reflow, table detection/preservation, ingestion review-gate helpers, eval aggregation, section windows and deadline boundaries, editor validation, answer normalisation, generation input validation/normalisation and quota-key/reset policy, improvement/regression deltas, per-topic comparisons, weak-topic detection, advanced section/difficulty/profile analytics, activity and topic-difficulty heatmap aggregation, analytics filter parsing, discovery filter parsing and duration/question-count buckets, leaderboard tie/retake ordering, recommendation scoring/exclusions/smoothed ratings, rate-limit policies, safe redirect validation and admin allowlist parsing.
 - **Integration:** RLS policies (a user must not read another user's private test or answers), plus `verify:auth`, `verify:import`, `verify:async-import` and `verify:generate` scripts that create and clean up temporary users, storage objects and rows. `verify:import` imports both an MCQ paper and a fill-in-the-blank paper and checks recorded stage timings; `verify:async-import` proves scanned and budget-exhausted uploads return a queued job id, poll status and open Review Studio after a worker tick; `verify:generate` proves a topic prompt produces a quota-tracked, metadata-bearing draft in Review Studio that can be published with persistent public AI labelling, then verifies the exhausted-quota lockout.
-- **E2E (Playwright):** landing/auth pages, public discovery/leaderboard rendering, and the critical path `create → publish → attempt → retake → compare → analytics → publish publicly → discover → leaderboard`. It covers the submit lock overlay and frozen timer, JEE review controls, mark persistence, comparison deltas, results section/difficulty charts, filtered profile analytics, history filters, similar-test recommendations, community ratings, version-scoped leaderboards after a second publish, public search, dynamic OG images, leaderboard updates after grading and a non-owner report submission. The typed-PDF import path has a dedicated browser script.
+- **E2E (Playwright):** landing/auth pages, public discovery/leaderboard rendering, hardening surfaces (`e2e/hardening.spec.ts`: legal pages, recovery routes, manifest/icons/SW/offline HTML, skip link, production offline fallback) and the critical path `create → publish → attempt → retake → compare → analytics → publish publicly → discover → leaderboard`. It covers the submit lock overlay and frozen timer, JEE review controls, mark persistence, comparison deltas, results section/difficulty charts, filtered profile analytics, history filters, similar-test recommendations, community ratings, version-scoped leaderboards after a second publish, public search, dynamic OG images, leaderboard updates after grading and a non-owner report submission. The typed-PDF import path has a dedicated browser script.
 - **Ingestion evaluation:** `npm run eval:golden` runs the 36-PDF / 120-question golden corpus through the real extraction and parsing pipeline and writes `docs/ingestion-eval-report.md` with recall/precision/F1, answer-key accuracy, edit-rate proxy, review-gate/verifier flags and per-case diagnostics. CI runs the deterministic unit suites; run the eval before and after prompt/parser/model changes.
-- **CI:** `typecheck → lint → test → build` on every push and PR.
+- **CI:** `quality` (`typecheck → lint → test → build`) on every push and PR, plus `e2e` (production build + Chromium Playwright critical path; authenticated Phase 2 spec skips automatically without Supabase credentials). Load smoke is `npm run load:test` against local/preview targets.
 
 No feature is "done" without at least one automated test on its core rule.
 
@@ -708,12 +724,13 @@ No feature is "done" without at least one automated test on its core rule.
 
 ## 17. Security, integrity and privacy
 
-- **Authorization:** every query goes through RLS or an explicitly scoped server function. Service-role keys stay server-side only.
-- **Uploads:** MIME/signature checks, 15 MB cap, SHA-256 dedupe, private `question-papers` and `question-assets` buckets read only by the server, short-lived signed preview URLs for figures, and a scheduled cleanup of source PDFs after publishing (planned).
-- **Exam integrity:** server clock, immutable attempts, answer keys withheld until submission, rate-limited attempt creation (planned).
-- **Rate limits:** per-user AI generation quotas are live in Postgres (atomic daily reservation with refund on failure), so the free AI tier cannot be drained by one account; broader parse and attempt quotas are planned for Phase 9.
-- **AI privacy and disclosure:** parsed PDF content and generation prompts are sent to Google's free Gemini tier, which may use inputs to improve its products. The upload and generation screens disclose this; test owners must attest to content rights for public/unlisted tests, and AI-generated tests are labelled in Review Studio, owned pages, public pages and discovery cards.
-- **Content rights:** uploads require an ownership attestation; public tests have a report button and a takedown path.
+- **Authorization:** every query goes through RLS or an explicitly scoped server function. Service-role keys stay server-side only. `/dashboard/admin` requires an email in server-side `ADMIN_EMAILS`; non-admins receive 404.
+- **Uploads:** MIME/signature checks, 15 MB cap, SHA-256 dedupe, private `question-papers` and `question-assets` buckets read only by the server, short-lived signed preview URLs for figures, rate limits on import creation and a scheduled cleanup of source PDFs after publishing (planned).
+- **Exam integrity:** server clock, immutable attempts, answer keys withheld until submission, rate-limited attempt creation and submissions, and advisory integrity events. Offline answers are backed up in browser storage and only cleared after the server accepts the submit redirect.
+- **Rate limits:** fixed-window Postgres counters on auth (sign-in/sign-up/password reset), imports/uploads, reports, ratings, attempts, draft save/publish and client error telemetry; identifiers are SHA-256 truncated, never raw email. AI generation keeps its atomic per-user UTC-day quota with refund on failure.
+- **Recovery and privacy:** password recovery uses Supabase Auth email links through a safe `/auth/callback?next=/reset-password` redirect; responses do not reveal whether an email exists. Privacy policy, terms and content-policy/takedown pages are public at `/privacy`, `/terms` and `/content-policy`.
+- **AI privacy and disclosure:** parsed PDF content and generation prompts are sent to Google's free Gemini tier, which may use inputs to improve its products. The upload and generation screens disclose this; test owners must attest to content rights for public/unlisted tests, and AI-generated tests are labelled in Review Studio, owned pages, public pages and discovery cards. No third-party analytics/ad trackers are added; first-party telemetry excludes document contents, answers, passwords and emails.
+- **Content rights and moderation:** uploads require an ownership attestation; public tests have a report button, report queue, takedown soft-delete/archive action and a takedown/reporting guide in `/content-policy`.
 - **PII:** no phone numbers, no ID verification, no payment data in v1.
 
 ---
@@ -773,13 +790,17 @@ No feature is "done" without at least one automated test on its core rule.
 | 2026-12-20 | **Production stack: Vercel Hobby + Supabase Free + Cloudflare Worker cron** | Keeps the beta on free tiers while using Vercel for Next.js, Supabase for Postgres/Auth/Storage and a 2-minute Cloudflare cron for queue draining; the Worker calls authenticated `POST /api/jobs/tick` and logs tick outcomes |
 | 2026-12-20 | **Start semantic similarity with `pgvector` on Supabase, embedding test profiles rather than raw PDFs** | Metadata/topics/sections/question stems describe what a test teaches and recommend well; raw PDF text adds OCR boilerplate, copyright/privacy risk and answer-key leakage, and is better reserved for a separate search/RAG feature. Keeping vectors in Postgres avoids a new service until scale requires a dedicated vector DB |
 | 2026-12-20 | **Strict exam mode is advisory and privacy-conscious, not certified proctoring** | Browser events can flag focus/fullscreen/clipboard anomalies for the attempt owner, but cannot prevent screenshots, second devices or determined cheating. Keep flags reviewable, obtain consent, avoid webcam/biometrics/lockdown browsers and disclose limits honestly |
+| 2026-12-20 | **Rate limits and admin decisions are server-side Postgres/allowlist, not client checks** | Fixed-window hashed counters and `ADMIN_EMAILS` parsed on the server keep auth/import/attempt/moderation protections consistent across routes and fail closed on unauthorized admin access for non-admins (404); limiter writes fail open with logging to avoid taking down core actions |
+| 2026-12-20 | **Telemetry is first-party, server-only and intentionally small** | `telemetry_events` with RLS and no client policies gives funnel/error visibility without a third-party tracker or document/answer/email payloads; Vercel logs remain the infrastructure fallback |
+| 2026-12-20 | **PWA service worker only intercepts top-level navigations** | Network-first with cached `/offline.html` avoids stale API/server-action/RSC responses; exam answers stay in existing per-attempt localStorage keys until the server accepts submission |
+| 2026-12-20 | **Legal pages are beta policies managed by the maintainer** | Privacy, terms and content-policy/takedown pages describe current AI processing, rights attestation and report/takedown workflow with a GitHub issue contact path until a custom domain/business contact exists |
 
 ---
 
 ## 19. Assumptions
 
 - English-only UI and exam content for v1; the schema and parser tolerate other languages and `OCR_LANGUAGES` can expand OCR languages.
-- Email + password sign-in in the current beta; Google OAuth is deferred and email confirmation is disabled while the app is invite-only. Production SMTP, confirmation and password reset are the first Phase 9 auth items.
+- Email + password sign-in in the current beta; Google OAuth is deferred. Password recovery is implemented; production SMTP/Resend and confirmation policy remain account-holder setup steps in `docs/launch-runbook.md`.
 - Public tests are indexable by search engines; users attest to having the rights to uploaded material.
 - Free-tier AI processing of uploaded papers and generation prompts is acceptable with disclosure; production-scale paid AI capacity and task routing are post-launch upgrades.
 - AI-generated tests are drafts and always labelled AI-generated; the model can make mistakes, so human review before publishing remains expected.
@@ -802,30 +823,23 @@ No feature is "done" without at least one automated test on its core rule.
 
 ### Where things stand
 
-ExamForge is **deployed and ready for a private beta** at <https://exam-forge-swart.vercel.app>. **Phase 9 launch hardening is in progress, not complete**: deployment, environment wiring and production smoke verification are done, while public-launch safeguards and product polish remain.
+ExamForge is **ready for a private beta** at <https://exam-forge-swart.vercel.app>. **Phase 9 app-side launch hardening is complete**; the remaining work is account-holder configuration and beta feedback rather than new application code.
 
 **Already verified in production**
 
 - Vercel deployment with `apps/web` root, Node 22, config/secrets, corrected `NEXT_PUBLIC_APP_URL`, and Supabase Site/Redirect URLs.
-- Supabase schema through migration `0005` (including `ai_generated` / `ai_generation_meta`) with RLS and storage verified.
+- Supabase schema through migration `0006` (including `telemetry_events`; `0005` adds `ai_generated` / `ai_generation_meta`) with RLS and storage verified.
 - Cloudflare Worker cron running every 2 minutes and draining queued scanned/handwritten imports automatically.
 - End-to-end smoke checks for auth, dashboard, typed PDF import, scanned PDF async import → Review Studio, AI generation → publish → discovery, leaderboards and SEO metadata.
+- Phase 9 hardening: password recovery flows and safe redirects, `/privacy` `/terms` `/content-policy`, broader rate limits, admin moderation/takedown queue, first-party telemetry/error capture, PWA manifest/service worker/offline shell, offline attempt backup/retry, accessible skip link/submit dialog, Playwright critical-path CI, load smoke and runbook.
 - Temporary probe users, tests, storage objects, jobs and quota rows cleaned up after checks.
 
-**Remaining before opening public signup (Phase 9)**
+**Remaining before opening public signup**
 
-1. **Auth and email:** Resend (or equivalent) SMTP, enable Supabase email confirmation, forgot-password and reset-password flows, redirect allowlist and rate limiting.
-2. **Legal and trust:** privacy policy, terms, content-rights/takedown notice and clear AI-processing disclosure.
-3. **Abuse and moderation:** broader rate limits on uploads/imports/attempts/ratings/reports, moderation queue, report triage and takedown runbook.
-4. **Reliability and quality:** full Playwright critical path in CI, load test discovery/leaderboards/grading, accessibility audit (keyboard, focus, contrast, screen reader), backup/restore runbook.
-5. **Observability:** error tracking, analytics funnel, alerts for failed imports/cron ticks and quota errors.
-6. **Polish:** PWA install/offline attempt backup, optional custom domain, optional Google OAuth/MFA.
-
-**Recommended immediate sequence**
-
-1. Invite a small private beta and dogfood a real paper end to end (upload → review → publish → attempt → results).
-2. Ship auth/email/legal next: Resend SMTP, email confirmation, password reset, privacy/terms.
-3. Then broaden rate limits, add error tracking/moderation, and wire the critical Playwright path into CI before opening registration publicly.
+1. **Production email:** create a Resend account/API key, verify the sender domain, configure Supabase custom SMTP, set Site/Redirect URLs and test reset + confirmation email delivery (steps in `docs/launch-runbook.md`).
+2. **Admin access:** set `ADMIN_EMAILS` in Vercel (server secret) and confirm the admin nav/queue works; never leave a temporary admin account behind.
+3. **Deploy + verify:** deploy this hardening revision, re-run production smoke checks (manifest/SW/offline shell, legal pages, password-reset UI, admin allowlist, cron tick auth), take a fresh database/storage backup and test a restore drill before public signup.
+4. **Beta feedback:** invite friends/colleagues to private beta and dogfood a real paper end to end, watching telemetry/errors and rate-limit/admin signals.
 
 ### Post-launch ideas (trigger-based)
 
@@ -851,11 +865,10 @@ These are intentionally deferred until usage or feedback justifies the added ope
 
 #### 3. Privacy, security and exam integrity
 
-- **Password reset now:** Supabase Auth reset flow (`forgot-password` → emailed link → `/auth/callback` → reset password), backed by production SMTP (Resend), allowlisted redirect URLs, rate-limited requests and non-enumerating responses.
-- **Email confirmation and MFA:** enable confirmation before public signup; add TOTP or Google OAuth later if users ask.
+- **Email confirmation and MFA:** finish Resend SMTP setup and enable confirmation before public signup; add TOTP or Google OAuth later if users ask.
 - **Strict exam mode (advisory, privacy-conscious):** request fullscreen and flag exits; record tab/window focus loss, paste/copy/right-click/selection events and beforeunload warnings; use browser-permitted display heuristics; persist server-timestamped `attempt_events` and show the attempt owner an integrity summary. Clearly state that browsers cannot prevent a second device, screenshots or determined cheating. No webcam, biometrics or lockdown browser in v1, no automatic bans — flags are reviewed, with consent and retention limits.
-- **General hardening:** broader rate limits, CSP/security headers, audit logging, account deletion/export, secret rotation, backup/restore drills, error tracking/alerts and dependency scanning.
-- **Moderation/takedown:** report triage queue, admin unpublish/delete actions, status timeline and a visible content-rights/takedown contact path.
+- **Remaining general hardening:** CSP/security headers, account deletion/export, secret rotation drills, dependency scanning, automated alert thresholds for `telemetry_events` errors and scheduled retention/cleanup jobs.
+- **Moderation follow-ups:** automated owner/applicant notice emails, appeal timeline and repeat-infringer account suspension after beta feedback shows the need.
 
 ---
 

@@ -42,6 +42,7 @@ const errorMessages: Record<string, string> = {
   private: "This test is private.",
   report: "Choose a report reason and try again.",
   report_owner: "You cannot report your own test.",
+  rate_limit: "Too many requests in a short time. Please wait a few minutes and try again.",
 };
 
 export async function generateMetadata({
@@ -134,7 +135,7 @@ export default async function TakeTestPage({
     <div className="min-h-screen">
       <PublicHeader signedIn={Boolean(user)} />
 
-      <main className="mx-auto max-w-4xl px-5 py-10 sm:py-14">
+      <main id="main-content" className="mx-auto max-w-4xl px-5 py-10 sm:py-14">
         <div className="flex flex-wrap items-center gap-2">
           <Badge tone="emerald">Published</Badge>
           {data.test.aiGenerated ? <AiGeneratedBadge /> : null}

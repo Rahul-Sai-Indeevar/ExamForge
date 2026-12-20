@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { reviewGateError } from "@examforge/core";
 import { requireUser } from "@/lib/auth";
+import { captureError, trackEvent } from "@/lib/observability";
 import { createDefaultTest } from "@/lib/test-defaults";
 import {
   editorTestSchema,
@@ -72,7 +73,10 @@ export async function saveDraftAction(testId: string, raw: unknown): Promise<Act
     revalidatePath(`/dashboard/tests/${testId}/edit`);
     return { ok: true, savedAt: savedAt.toISOString(), testId };
   } catch (error) {
-    console.error("Failed to save draft:", error);
+    await captureError("draft_save_failed", error, {
+      userId: user.id,
+      path: `/dashboard/tests/${testId}/edit`,
+    });
     return { ok: false, error: "Could not save the draft. Please try again." };
   }
 }
@@ -110,13 +114,27 @@ export async function publishTestAction(testId: string, raw: unknown): Promise<A
     revalidatePath(`/dashboard/tests/${testId}/edit`);
     revalidatePath(`/t/${test.slug}`);
 
+    await trackEvent("test_published", {
+      userId: user.id,
+      path: `/dashboard/tests/${testId}`,
+      payload: {
+        testId,
+        visibility: parsed.data.visibility,
+        aiGenerated: test.aiGenerated,
+        questionCount: parsed.data.questions.length,
+      },
+    });
+
     return {
       ok: true,
       testId,
       publishedAt: publishedAt.toISOString(),
     };
   } catch (error) {
-    console.error("Failed to publish test:", error);
+    await captureError("publish_failed", error, {
+      userId: user.id,
+      path: `/dashboard/tests/${testId}`,
+    });
     return { ok: false, error: "Could not publish the test. Please try again." };
   }
 }

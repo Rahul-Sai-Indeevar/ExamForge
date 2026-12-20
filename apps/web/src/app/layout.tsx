@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import localFont from "next/font/local";
 import { InteractiveEffects } from "@/components/interactive-effects";
+import { PwaRegistration } from "@/components/pwa-registration";
 import { SiteAmbient } from "@/components/site-ambient";
 import "./globals.css";
 
@@ -60,6 +61,19 @@ export const metadata: Metadata = {
     title: "ExamForge",
     description: "Turn question-paper PDFs into timed, auto-scored mock tests.",
   },
+  applicationName: "ExamForge",
+  appleWebApp: {
+    capable: true,
+    title: "ExamForge",
+    statusBarStyle: "black-translucent",
+  },
+  icons: {
+    icon: [
+      { url: "/icons/icon-192.png", sizes: "192x192", type: "image/png" },
+      { url: "/icons/icon-512.png", sizes: "512x512", type: "image/png" },
+    ],
+    apple: [{ url: "/icons/apple-touch-icon.png", sizes: "180x180", type: "image/png" }],
+  },
   robots: { index: true, follow: true },
 };
 
@@ -75,8 +89,12 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
         <script dangerouslySetInnerHTML={{ __html: themeInitScript }} />
       </head>
       <body className="min-h-screen antialiased">
+        <a href="#main-content" className="skip-link">
+          Skip to main content
+        </a>
         <SiteAmbient />
         <InteractiveEffects />
+        <PwaRegistration />
         <div className="relative z-10 min-h-screen">{children}</div>
       </body>
     </html>

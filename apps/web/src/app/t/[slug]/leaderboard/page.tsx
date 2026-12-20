@@ -61,7 +61,7 @@ export default async function TestLeaderboardPage({
     <div className="min-h-screen">
       <PublicHeader signedIn={Boolean(user)} />
 
-      <main className="mx-auto max-w-5xl px-5 py-10 sm:py-14">
+      <main id="main-content" className="mx-auto max-w-5xl px-5 py-10 sm:py-14">
         <Link
           href={`/t/${slug}`}
           className="inline-flex items-center gap-1.5 text-xs text-slate-400 transition hover:text-slate-200"

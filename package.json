@@ -27,6 +27,8 @@
     "verify:import": "node --env-file=.env scripts/verify-import.mjs",
     "verify:async-import": "node --env-file=.env scripts/verify-async-import.mjs",
     "verify:generate": "node --env-file=.env scripts/verify-generate.mjs",
+    "load:test": "node scripts/load-test.mjs",
+    "icons:generate": "node scripts/generate-pwa-icons.mjs",
     "golden:generate": "tsx scripts/generate-golden-corpus.ts",
     "eval:golden": "node --conditions=react-server --env-file-if-exists=.env --import tsx scripts/eval-golden.ts",
     "worker:tick": "node --env-file-if-exists=.env scripts/worker-tick.mjs",

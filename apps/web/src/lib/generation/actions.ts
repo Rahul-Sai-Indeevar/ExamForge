@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import type { AiGenerationMetadata } from "@examforge/core";
 import { requireUser } from "@/lib/auth";
+import { captureError, trackEvent } from "@/lib/observability";
 import { firstIssue } from "@/lib/test-schema";
 import { createTestFromGeneratedDocument } from "@/lib/tests/mutations";
 import { GenerationError } from "./errors";
@@ -86,6 +87,11 @@ export async function generateTestAction(raw: unknown): Promise<GenerationAction
   }
 
   if (!reservation.allowed) {
+    await trackEvent("generation_quota_blocked", {
+      category: "action",
+      userId: user.id,
+      path: "/dashboard/generate",
+    });
     return {
       ok: false,
       error: `Daily AI generation limit reached (${reservation.quota.limit} per day). Your allowance resets at ${formatResetTime(reservation.quota.resetsAt)}.`,
@@ -93,11 +99,37 @@ export async function generateTestAction(raw: unknown): Promise<GenerationAction
     };
   }
 
+  await trackEvent("generation_started", {
+    userId: user.id,
+    path: "/dashboard/generate",
+    payload: {
+      questionCount: input.questionCount,
+      durationMinutes: input.durationMinutes,
+      difficulty: input.difficulty,
+      style: input.style,
+    },
+  });
+
   let generated;
   try {
     generated = await generateTestWithGemini(input);
   } catch (error) {
-    console.error("AI test generation failed:", error);
+    await captureError("ai_generation_failed", error, {
+      userId: user.id,
+      path: "/dashboard/generate",
+      payload: {
+        code: error instanceof GenerationError ? error.code : "unknown",
+        questionCount: input.questionCount,
+      },
+    });
+    await trackEvent("generation_failed", {
+      userId: user.id,
+      path: "/dashboard/generate",
+      payload: {
+        code: error instanceof GenerationError ? error.code : "unknown",
+        stage: "model",
+      },
+    });
     await releaseGenerationQuota(user.id, reservation.reservedAt).catch((releaseError) => {
       console.error("Could not refund generation quota:", releaseError);
     });
@@ -132,13 +164,32 @@ export async function generateTestAction(raw: unknown): Promise<GenerationAction
     revalidatePath(`/dashboard/tests/${testId}`);
     revalidatePath(`/dashboard/tests/${testId}/edit`);
 
+    await trackEvent("generation_ready", {
+      userId: user.id,
+      path: "/dashboard/generate",
+      payload: {
+        testId,
+        questionCount: generated.document.questions.length,
+        model: generated.model,
+      },
+    });
+
     return {
       ok: true,
       testId,
       quota: await safeQuota(user.id, reservation.quota),
     };
   } catch (error) {
-    console.error("Could not save the generated test:", error);
+    await captureError("ai_generation_save_failed", error, {
+      userId: user.id,
+      path: "/dashboard/generate",
+      payload: { questionCount: generated.document.questions.length },
+    });
+    await trackEvent("generation_failed", {
+      userId: user.id,
+      path: "/dashboard/generate",
+      payload: { stage: "save" },
+    });
     await releaseGenerationQuota(user.id, reservation.reservedAt).catch((releaseError) => {
       console.error("Could not refund generation quota:", releaseError);
     });

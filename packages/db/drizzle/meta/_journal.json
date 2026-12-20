@@ -43,6 +43,13 @@
       "when": 1797575871196,
       "tag": "0005_familiar_reavers",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1797774355492,
+      "tag": "0006_bored_marauders",
+      "breakpoints": true
     }
   ]
 }

@@ -23,6 +23,21 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       changeFrequency: "daily",
       priority: 0.7,
     },
+    {
+      url: `${appUrl}/privacy`,
+      changeFrequency: "monthly",
+      priority: 0.3,
+    },
+    {
+      url: `${appUrl}/terms`,
+      changeFrequency: "monthly",
+      priority: 0.3,
+    },
+    {
+      url: `${appUrl}/content-policy`,
+      changeFrequency: "monthly",
+      priority: 0.3,
+    },
   ];
 
   try {

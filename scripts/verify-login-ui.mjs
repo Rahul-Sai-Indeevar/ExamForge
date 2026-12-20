@@ -89,8 +89,8 @@ try {
   const headingText = (await heading.textContent()) ?? "";
   check("Dashboard greets the user", /welcome,\s*ui/i.test(headingText), headingText.trim());
 
-  const badgeVisible = await page.getByText("Phase 2 · PDF to score").isVisible();
-  check("Phase 2 badge rendered", badgeVisible);
+  const badgeVisible = await page.getByText("Phase 9 · Launch hardening live").isVisible();
+  check("Phase 9 badge rendered", badgeVisible);
 
   const profileLine = await page.getByText("@uiprobe").first().isVisible();
   check("Profile username shown in sidebar", profileLine);

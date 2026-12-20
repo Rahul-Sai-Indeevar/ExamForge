@@ -125,11 +125,13 @@ export function DashboardShell({
   name,
   username,
   initial,
+  isAdmin = false,
   children,
 }: {
   name: string;
   username: string;
   initial: string;
+  isAdmin?: boolean;
   children: ReactNode;
 }) {
   const [mode, setMode] = useState<SidebarMode>("expanded");
@@ -292,7 +294,7 @@ export function DashboardShell({
           </div>
 
           <div className="min-h-0 flex-1 overflow-y-auto">
-            <DashboardNav collapsed={collapsed} />
+            <DashboardNav collapsed={collapsed} isAdmin={isAdmin} />
           </div>
 
           <div
@@ -379,7 +381,7 @@ export function DashboardShell({
             </div>
 
             <div className="min-h-0 flex-1 overflow-y-auto">
-              <DashboardNav onNavigate={() => setMobileOpen(false)} />
+              <DashboardNav onNavigate={() => setMobileOpen(false)} isAdmin={isAdmin} />
             </div>
 
             <div className="shrink-0 border-t border-white/6 p-3">
@@ -470,7 +472,7 @@ export function DashboardShell({
           </div>
         </header>
 
-        <main className="min-w-0 flex-1 lg:overflow-y-auto">
+        <main id="main-content" className="min-w-0 flex-1 lg:overflow-y-auto">
           <div className="page-enter mx-auto w-full max-w-5xl px-5 py-8 sm:py-10 lg:px-8">
             {children}
           </div>

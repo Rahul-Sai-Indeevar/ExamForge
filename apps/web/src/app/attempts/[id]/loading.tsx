@@ -10,7 +10,10 @@ export default function AttemptLoading() {
           <div className="h-9 w-24 animate-pulse rounded-lg bg-white/6" />
         </div>
       </header>
-      <main className="mx-auto grid max-w-6xl gap-4 px-4 py-5 sm:px-6 lg:grid-cols-[1fr_240px]">
+      <main
+        id="main-content"
+        className="mx-auto grid max-w-6xl gap-4 px-4 py-5 sm:px-6 lg:grid-cols-[1fr_240px]"
+      >
         <div className="card-surface h-80 animate-pulse rounded-xl bg-white/[0.02]" />
         <div className="card-surface h-64 animate-pulse rounded-xl bg-white/[0.02]" />
       </main>

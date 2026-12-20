@@ -61,7 +61,7 @@ export default async function DiscoverPage({
     <div className="min-h-screen">
       <PublicHeader signedIn={Boolean(user)} active="discover" />
 
-      <main className="mx-auto max-w-6xl px-5 py-10 sm:py-14">
+      <main id="main-content" className="mx-auto max-w-6xl px-5 py-10 sm:py-14">
         <div className="flex flex-wrap items-end justify-between gap-4">
           <div>
             <p className="flex items-center gap-2 text-xs font-semibold tracking-widest text-emerald-300 uppercase">

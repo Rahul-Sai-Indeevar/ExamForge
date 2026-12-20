@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { AuthForm } from "@/components/auth-form";
 import { isSupabaseConfigured } from "@/lib/supabase/config";
 
@@ -25,7 +26,17 @@ export default function SignUpPage() {
 
       <div className="mt-6 space-y-2 text-center text-xs text-slate-500">
         <p>No credit card. Free-tier infrastructure, built in public.</p>
-        <p>Only upload material you have the right to share.</p>
+        <p>
+          Only upload material you have the right to share. By creating an account you agree to our{" "}
+          <Link href="/terms" className="text-slate-400 hover:text-slate-300">
+            Terms
+          </Link>{" "}
+          and{" "}
+          <Link href="/privacy" className="text-slate-400 hover:text-slate-300">
+            Privacy Policy
+          </Link>
+          .
+        </p>
       </div>
     </div>
   );

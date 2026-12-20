@@ -467,3 +467,27 @@ export const rateLimits = pgTable(
   },
   (table) => [index("rate_limits_window_idx").on(table.windowStart)],
 );
+
+/**
+ * Lightweight first-party funnel and error events. Server-only and never
+ * exposed through client RLS policies so operational telemetry stays private.
+ */
+export const telemetryEvents = pgTable(
+  "telemetry_events",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    category: varchar("category", { length: 24 }).notNull().default("funnel"),
+    name: varchar("name", { length: 80 }).notNull(),
+    userId: uuid("user_id").references(() => profiles.id, { onDelete: "set null" }),
+    path: varchar("path", { length: 200 }),
+    payload: jsonb("payload")
+      .$type<Record<string, unknown>>()
+      .notNull()
+      .default(sql`'{}'::jsonb`),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    index("telemetry_category_name_created_idx").on(table.category, table.name, table.createdAt),
+    index("telemetry_created_idx").on(table.createdAt),
+  ],
+);

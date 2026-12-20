@@ -265,6 +265,34 @@ html[data-theme="light"] ::selection {
   outline-offset: 2px;
 }
 
+.skip-link {
+  position: fixed;
+  top: 0.75rem;
+  left: 0.75rem;
+  z-index: 100;
+  border: 1px solid rgb(52 211 153 / 45%);
+  border-radius: 0.6rem;
+  background: #07130f;
+  color: #d1fae5;
+  padding: 0.55rem 0.9rem;
+  font-size: 0.8rem;
+  font-weight: 600;
+  box-shadow: 0 12px 32px -16px rgb(0 0 0 / 80%);
+  transform: translateY(-200%);
+  transition: transform 160ms ease;
+}
+
+.skip-link:focus,
+.skip-link:focus-visible {
+  transform: translateY(0);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .skip-link {
+    transition: none;
+  }
+}
+
 @keyframes ambient-drift {
   0%,
   100% {

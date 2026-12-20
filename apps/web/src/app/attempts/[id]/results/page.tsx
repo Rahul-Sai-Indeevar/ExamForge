@@ -315,7 +315,7 @@ export default async function ResultsPage({ params }: { params: Promise<{ id: st
         </div>
       </header>
 
-      <main className="mx-auto max-w-5xl space-y-6 px-5 py-8">
+      <main id="main-content" className="mx-auto max-w-5xl space-y-6 px-5 py-8">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div>
             <div className="flex flex-wrap items-center gap-2">

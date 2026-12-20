@@ -214,26 +214,30 @@ Legend: `[x]` done · `[~]` in progress · `[ ]` not started
 
 ---
 
-## Phase 9 — Launch hardening (in progress)
+## Phase 9 — Launch hardening (app-side complete; external setup/launch sign-off remaining)
 
-Production deployment verified; remaining items still open.
+Production deployment verified; app-side hardening implemented and ready to deploy. External account-holder actions and beta feedback remain.
 
 - [x] Production deployment: Vercel Hobby + Supabase Free + Cloudflare Worker cron, env/auth URL configuration
 - [x] Production smoke verification: auth, dashboard, typed/scanned import, cron queue drain, AI generation, publish, discovery, leaderboards, SEO metadata
-- [ ] Email/password auth hardening: Resend SMTP, email confirmation, forgot-password and reset-password flows
-- [ ] Full Playwright critical path in CI
-- [ ] Load test results and leaderboards
-- [ ] Rate limits on uploads, attempts and generation hardening
-- [ ] Moderation/report workflow + takedown
-- [ ] Accessibility pass (keyboard, contrast, screen reader)
-- [ ] PWA install + offline attempt backup
-- [ ] Analytics funnel + error tracking
-- [ ] Privacy notice + terms + content-rights disclaimer
-- [ ] Backup/restore runbook
+- [x] Email/password auth hardening: safe redirects, forgot-password and reset-password flows, reset callback handling, auth rate limits, non-enumerating messages
+- [ ] Production SMTP/Resend delivery + email-confirmation policy (account-holder setup; runbook documented)
+- [x] Full Playwright critical path in CI (production build + public hardening specs; authenticated Phase 2 spec gated on credentials)
+- [x] Load test script and smoke thresholds for public pages/health (`npm run load:test`)
+- [x] Rate limits on imports/uploads, auth, reports, ratings, attempts, draft save/publish, generation and client telemetry
+- [x] Moderation/report workflow + admin takedown (`ADMIN_EMAILS` allowlist, `/dashboard/admin`)
+- [x] Accessibility pass: skip link/main landmarks, accessible submit dialog focus trap/Escape, reduced-motion/contrast preservation, manual checklist in runbook
+- [x] PWA manifest/icons/service worker/offline shell + offline attempt backup/retry
+- [x] Analytics funnel + error tracking (`telemetry_events`, admin funnel/errors, client error boundary)
+- [x] Privacy notice + terms + content-rights/takedown policy pages
+- [x] Backup/restore runbook (with Free-tier/Auth caveats and restore drill)
+- [ ] Production deploy of Phase 9 hardening + Resend SMTP, production `ADMIN_EMAILS`, fresh backup and private-beta sign-off
 
 **Exit:** public beta checklist signed off.
 
-**Deployment note (2026-12-20):** live at <https://exam-forge-swart.vercel.app>. Production checks confirmed health, auth/dashboard, theme persistence, typed and scanned PDF imports, Cloudflare cron processing a queued scanned job in ~50 s, AI generation/publish/discovery, and metadata/robots/sitemap. Remaining Phase 9 items above must ship before opening public signup.
+**Phase 9 demo note:** `/forgot-password` and `/reset-password` complete safe recovery flows; `/privacy`, `/terms` and `/content-policy` describe AI processing, rights and takedowns; reported tests enter `/dashboard/admin` where allowlisted admins can start review, dismiss/resolve or take down (soft-delete/archive + resolve reports) with telemetry audit events; public routes are throttled via Postgres fixed windows; `telemetry_events` powers a 7-day funnel/error view; PWA manifest/SW/offline shell and `ExamRunner` offline backup preserve answers until submit succeeds; Playwright CI + load smoke + runbook cover the launch path. Production deployment and external SMTP/allowlist configuration are the remaining launch actions.
+
+**Deployment note (2026-12-20):** live at <https://exam-forge-swart.vercel.app>. Production checks confirmed health, auth/dashboard, theme persistence, typed and scanned PDF imports, Cloudflare cron processing a queued scanned job in ~50 s, AI generation/publish/discovery, and metadata/robots/sitemap. See `docs/launch-runbook.md` for the remaining account-holder setup and launch checklist.
 
 ---
 
@@ -243,6 +247,6 @@ Deferred until usage or feedback justifies the operational surface; details and 
 
 - [ ] Storage scaling: Supabase Pro first, then dedicated object storage (R2/S3-compatible) behind the signed-URL layer if volume/egress/cost requires
 - [ ] Semantic test similarity: `pgvector` on Supabase first, embedding test profiles (title/subject/tags/topics/sections/question stems) rather than raw PDFs; hybrid ranking; dedicated vector DB only at scale
-- [ ] Password reset and MFA/Google OAuth as needed (password reset belongs in Phase 9 before public launch)
+- [ ] Email confirmation, MFA and Google OAuth as users ask (password reset flows and SMTP setup runbook already shipped in Phase 9)
 - [ ] Advisory strict exam mode: fullscreen/focus/clipboard signals, server-side events, consent and integrity summary; no webcam/biometrics/lockdown browser or auto-bans
-- [ ] General hardening: CSP/security headers, audit logs, account export/delete, secret rotation drills, dependency scanning
+- [ ] Remaining hardening: CSP/security headers, account export/delete, secret-rotation drills, dependency scanning, automated telemetry alerts/retention and moderation notice/appeal follow-ups
