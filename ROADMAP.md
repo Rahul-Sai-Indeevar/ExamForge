@@ -214,9 +214,9 @@ Legend: `[x]` done · `[~]` in progress · `[ ]` not started
 
 ---
 
-## Phase 9 — Launch hardening (app-side complete; production deploy + external setup/sign-off remaining)
+## Phase 9 — Launch hardening (complete; external setup/sign-off remaining)
 
-Previous production deployment verified; Phase 9 app-side hardening is implemented, committed (`29f6b07`) and verified against a local production build, but not yet deployed to Vercel. External account-holder actions and beta feedback remain.
+Production Phase 9 deployment verified (`/api/health` phase `9`); app-side hardening is implemented and live. External account-holder actions (SMTP/Resend, `ADMIN_EMAILS`, backup/restore drill) and beta feedback remain.
 
 - [x] Production deployment: Vercel Hobby + Supabase Free + Cloudflare Worker cron, env/auth URL configuration
 - [x] Production smoke verification: auth, dashboard, typed/scanned import, cron queue drain, AI generation, publish, discovery, leaderboards, SEO metadata
@@ -231,13 +231,14 @@ Previous production deployment verified; Phase 9 app-side hardening is implement
 - [x] Analytics funnel + error tracking (`telemetry_events`, admin funnel/errors, client error boundary)
 - [x] Privacy notice + terms + content-rights/takedown policy pages
 - [x] Backup/restore runbook (with Free-tier/Auth caveats and restore drill)
-- [ ] Production deploy of Phase 9 hardening + Resend SMTP, production `ADMIN_EMAILS`, fresh backup and private-beta sign-off
+- [x] Production deploy of Phase 9 hardening (`27985b6`): production `/api/health` phase 9, Phase 9 landing/dashboard, legal/PWA/auth smoke and cron-tick auth verified
+- [ ] Resend SMTP production delivery, production `ADMIN_EMAILS`, fresh backup + restore drill and private-beta sign-off
 
 **Exit:** public beta checklist signed off.
 
-**Phase 9 demo note:** `/forgot-password` and `/reset-password` complete safe recovery flows; `/privacy`, `/terms` and `/content-policy` describe AI processing, rights and takedowns; reported tests enter `/dashboard/admin` where allowlisted admins can start review, dismiss/resolve or take down (soft-delete/archive + resolve reports) with telemetry audit events; public routes are throttled via Postgres fixed windows; `telemetry_events` powers a 7-day funnel/error view; PWA manifest/SW/offline shell and `ExamRunner` offline backup preserve answers until submit succeeds; Playwright CI + load smoke + runbook cover the launch path. Production deployment and external SMTP/allowlist configuration are the remaining launch actions.
+**Phase 9 demo note:** `/forgot-password` and `/reset-password` complete safe recovery flows; `/privacy`, `/terms` and `/content-policy` describe AI processing, rights and takedowns; reported tests enter `/dashboard/admin` where allowlisted admins can start review, dismiss/resolve or take down (soft-delete/archive + resolve reports) with telemetry audit events; public routes are throttled via Postgres fixed windows; `telemetry_events` powers a 7-day funnel/error view; PWA manifest/SW/offline shell and `ExamRunner` offline backup preserve answers until submit succeeds; Playwright CI + load smoke + runbook cover the launch path. Remaining launch actions are external SMTP/allowlist configuration, a backup/restore drill and private-beta sign-off.
 
-**Deployment note (2026-12-20):** live at <https://exam-forge-swart.vercel.app> on the pre-Phase 9 app revision (`/api/health` reports phase `5`). Earlier production checks confirmed auth/dashboard, theme persistence, typed and scanned PDF imports, Cloudflare cron processing a queued scanned job in ~50 s, AI generation/publish/discovery, and metadata/robots/sitemap. Phase 9 code is pushed (`29f6b07`) and awaits a Vercel production deploy; see `docs/launch-runbook.md` for deployment, remaining account-holder setup and the launch checklist.
+**Deployment note (2026-12-20):** Phase 9 is live at <https://exam-forge-swart.vercel.app> (`/api/health` reports phase `9`; code commit `27985b6`). Earlier production checks confirmed auth/dashboard, theme persistence, typed and scanned PDF imports, Cloudflare cron processing a queued scanned job in ~50 s, AI generation/publish/discovery, and metadata/robots/sitemap. Phase 9 production checks confirmed landing/dashboard Phase 9 UI, legal pages, password-recovery routes, manifest/SW/offline shell, login/signup smoke and unauth cron-tick `401`. See `docs/launch-runbook.md` for remaining account-holder setup and the launch checklist.
 
 ---
 

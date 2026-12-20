@@ -1,9 +1,9 @@
 # ExamForge launch runbook
 
 Phase 9 launch hardening for the private beta at <https://exam-forge-swart.vercel.app>.
-The application-side checklist is implemented and verified; a few production controls are
-owned by the account holder (SMTP delivery, `ADMIN_EMAILS`, backups, and deployment of the
-hardening changes). Keep this file and `README.md` section 21 in sync when those are done.
+The application-side checklist is implemented, deployed and verified; a few production controls are
+owned by the account holder (SMTP delivery, `ADMIN_EMAILS`, and backup/restore drills). Keep this
+file and `README.md` section 21 in sync when those are done.
 
 ---
 
@@ -31,7 +31,9 @@ Deployment order:
    keeps it server-only.
 2. **Environment:** add/confirm all Vercel variables, including `ADMIN_EMAILS` and
    `CRON_SECRET`; redeploy if env changed.
-3. **App:** deploy `apps/web` as Root Directory. Confirm `/api/health` returns
+3. **App:** deploy the repo from its root with `npx vercel --prod --yes` while linked to the
+   project (the Vercel project Root Directory is already `apps/web`; do **not** add
+   `--cwd apps/web` or Vercel resolves `apps/web/apps/web`). Confirm `/api/health` returns
    `{"status":"ok","service":"examforge-web","phase":"9"}`.
 4. **Worker:** Cloudflare Worker variables must use
    `APP_URL=https://exam-forge-swart.vercel.app` and the same `CRON_SECRET`; schedule
