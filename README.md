@@ -4,9 +4,9 @@
 
 Upload a PDF of questions and answers or describe a topic → review the questions → publish a timed exam → attempt it anytime → get an automatic score with a full marks breakdown → retake it and see how much you improved → share it publicly, climb the leaderboard, and discover similar tests.
 
-> Status: **Phase 9 app-side launch hardening complete · production deployment verified** at <https://exam-forge-swart.vercel.app> · Next: **account-holder SMTP/Resend + `ADMIN_EMAILS` configuration, final hardening deploy, private-beta feedback**
+> Status: **Phase 9 app-side launch hardening complete in `29f6b07` (awaiting production deploy)** at <https://exam-forge-swart.vercel.app> · Next: **deploy the Phase 9 commit (`vercel --prod` from `apps/web` or Vercel dashboard), configure account-holder SMTP/Resend + `ADMIN_EMAILS`, then private-beta feedback**
 >
-> **Live deployment:** Next.js on Vercel, Supabase (Postgres, Auth, Storage), and a Cloudflare Worker cron draining the parse queue. Phase 9 app hardening is implemented: password recovery flows, legal/content-policy pages, broader rate limits, moderation queue, privacy-light telemetry, PWA/offline attempt backup, accessibility pass, CI Playwright critical path, load smoke and backup/restore runbook. Real password-reset/confirmation email delivery still requires configuring Resend SMTP in Supabase; see [section 21](#21-next-steps-and-post-launch-ideas) and [docs/launch-runbook.md](docs/launch-runbook.md).
+> **Live deployment:** the currently deployed Vercel revision predates Phase 9 (`/api/health` still reports phase `5`), while the production Supabase migrations (`0000`–`0006`) and Cloudflare Worker cron are already up to date. Phase 9 app hardening is implemented and verified locally against a production build: password recovery flows, legal/content-policy pages, broader rate limits, moderation queue, privacy-light telemetry, PWA/offline attempt backup, accessibility pass, CI Playwright critical path, load smoke and backup/restore runbook. Deploy commit `29f6b07` to make these live; real password-reset/confirmation email delivery also requires configuring Resend SMTP in Supabase. See [section 21](#21-next-steps-and-post-launch-ideas) and [docs/launch-runbook.md](docs/launch-runbook.md).
 >
 > Working today: manual test builder, typed/scanned/handwritten PDF import (Gemini structuring and vision, optional OCRmyPDF + Tesseract adapter, heuristic fallback), two-column reading-order reflow, table and embedded-diagram extraction, improved answer-key and missing-key review flow, second-model verification, confidence gating before publish, durable parse-job queue with bounded inline import time budget, automatic async import handoff/status polling and authenticated worker tick, topic-to-test AI generation with difficulty/duration targets and per-user daily quotas, explicit AI-generated labelling and review, Review Studio, immutable publish, timed attempts with autosave/resume and offline answer backup, section timers and JEE-style review controls, advisory integrity signals, instant scoring, answer review, filtered attempt history, previous/best comparisons, weak-topic detection, score trend charts, section/difficulty/topic bar charts, time donuts, strong/weak section plots, profile analytics with filters and activity heatmaps, public/unlisted/private tests, full-text search with typo tolerance, URL-synced filters, share pages with OpenGraph metadata, sitemap/robots, content-rights attestation, reporting and moderation/takedown, community ratings, version-scoped per-test plus global leaderboards, similar-test recommendations, password recovery, privacy/terms/content-policy pages, privacy-light telemetry, PWA install/offline shell, and rate limits.
 
@@ -571,7 +571,7 @@ Phase 9 app-side launch hardening (2026-12-20):
 6. PWA/offline resilience: manifest and generated icons, production-only service worker with network-first navigation fallback to `/offline.html`, skip-to-main-content link and landmarks, and `ExamRunner` device backup kept until successful submit with online/offline status, pending-answer retry and accessible focus-trapped/Escape submit dialog.
 7. Launch verification and docs: unit tests for policies/redirects/allowlist, `e2e/hardening.spec.ts`, Playwright critical-path CI job, `scripts/load-test.mjs` (`npm run load:test`), and `docs/launch-runbook.md` covering SMTP, moderation, rate limits, telemetry, PWA, accessibility, load testing, backup/restore and rollback.
 
-Production deployment readiness (Phase 9, 2026-12-20):
+Production deployment readiness (baseline revision; Phase 9 schema/RLS applied — 2026-12-20):
 
 1. Vercel production deployment at <https://exam-forge-swart.vercel.app> with `apps/web` as the project root, Node 22, production environment variables and the corrected `NEXT_PUBLIC_APP_URL`; Supabase Site URL and redirect URLs configured.
 2. Cloudflare Worker cron (`scripts/cloudflare-cron-worker.mjs`) runs every 2 minutes, calls authenticated `POST /api/jobs/tick?limit=1`, logs success/failure and exposes a small health response for deployment verification.
@@ -823,22 +823,26 @@ No feature is "done" without at least one automated test on its core rule.
 
 ### Where things stand
 
-ExamForge is **ready for a private beta** at <https://exam-forge-swart.vercel.app>. **Phase 9 app-side launch hardening is complete**; the remaining work is account-holder configuration and beta feedback rather than new application code.
+ExamForge is deployed at <https://exam-forge-swart.vercel.app> and **ready for a private beta** while the remaining launch steps complete. **Phase 9 app-side launch hardening is complete in commit `29f6b07` and pushed to `main`; it still needs a Vercel production deploy** (the live revision currently reports `/api/health` phase `5`). The remaining work is deployment, account-holder configuration and beta feedback rather than new application code.
 
-**Already verified in production**
+**Already verified in production (pre-Phase 9 app revision)**
 
 - Vercel deployment with `apps/web` root, Node 22, config/secrets, corrected `NEXT_PUBLIC_APP_URL`, and Supabase Site/Redirect URLs.
 - Supabase schema through migration `0006` (including `telemetry_events`; `0005` adds `ai_generated` / `ai_generation_meta`) with RLS and storage verified.
 - Cloudflare Worker cron running every 2 minutes and draining queued scanned/handwritten imports automatically.
 - End-to-end smoke checks for auth, dashboard, typed PDF import, scanned PDF async import → Review Studio, AI generation → publish → discovery, leaderboards and SEO metadata.
-- Phase 9 hardening: password recovery flows and safe redirects, `/privacy` `/terms` `/content-policy`, broader rate limits, admin moderation/takedown queue, first-party telemetry/error capture, PWA manifest/service worker/offline shell, offline attempt backup/retry, accessible skip link/submit dialog, Playwright critical-path CI, load smoke and runbook.
 - Temporary probe users, tests, storage objects, jobs and quota rows cleaned up after checks.
+
+**Implemented and verified locally in Phase 9 (pending deploy)**
+
+- Password recovery flows and safe redirects, `/privacy` `/terms` `/content-policy`, broader rate limits, admin moderation/takedown queue, first-party telemetry/error capture, PWA manifest/service worker/offline shell, offline attempt backup/retry, accessible skip link/submit dialog, Playwright critical-path CI, load smoke and runbook.
+- `npm run typecheck`, `npm run lint`, `npm test`, `npm run format:check` and `npm run build` pass; Playwright public/hardening specs pass against the production build (including the offline service-worker fallback); local load smoke passed with 0 errors and p95 ≈ 1.6 s.
 
 **Remaining before opening public signup**
 
 1. **Production email:** create a Resend account/API key, verify the sender domain, configure Supabase custom SMTP, set Site/Redirect URLs and test reset + confirmation email delivery (steps in `docs/launch-runbook.md`).
 2. **Admin access:** set `ADMIN_EMAILS` in Vercel (server secret) and confirm the admin nav/queue works; never leave a temporary admin account behind.
-3. **Deploy + verify:** deploy this hardening revision, re-run production smoke checks (manifest/SW/offline shell, legal pages, password-reset UI, admin allowlist, cron tick auth), take a fresh database/storage backup and test a restore drill before public signup.
+3. **Deploy + verify:** deploy commit `29f6b07` (for example `npx vercel --prod --cwd apps/web` while authenticated, or via the Vercel dashboard), confirm production `/api/health` reports phase `9` and the landing/dashboard show Phase 9, then re-run production smoke checks (manifest/SW/offline shell, legal pages, password-reset UI, admin allowlist, cron tick auth). Take a fresh database/storage backup and test a restore drill before public signup.
 4. **Beta feedback:** invite friends/colleagues to private beta and dogfood a real paper end to end, watching telemetry/errors and rate-limit/admin signals.
 
 ### Post-launch ideas (trigger-based)

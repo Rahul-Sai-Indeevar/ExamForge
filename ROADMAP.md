@@ -214,9 +214,9 @@ Legend: `[x]` done · `[~]` in progress · `[ ]` not started
 
 ---
 
-## Phase 9 — Launch hardening (app-side complete; external setup/launch sign-off remaining)
+## Phase 9 — Launch hardening (app-side complete; production deploy + external setup/sign-off remaining)
 
-Production deployment verified; app-side hardening implemented and ready to deploy. External account-holder actions and beta feedback remain.
+Previous production deployment verified; Phase 9 app-side hardening is implemented, committed (`29f6b07`) and verified against a local production build, but not yet deployed to Vercel. External account-holder actions and beta feedback remain.
 
 - [x] Production deployment: Vercel Hobby + Supabase Free + Cloudflare Worker cron, env/auth URL configuration
 - [x] Production smoke verification: auth, dashboard, typed/scanned import, cron queue drain, AI generation, publish, discovery, leaderboards, SEO metadata
@@ -237,7 +237,7 @@ Production deployment verified; app-side hardening implemented and ready to depl
 
 **Phase 9 demo note:** `/forgot-password` and `/reset-password` complete safe recovery flows; `/privacy`, `/terms` and `/content-policy` describe AI processing, rights and takedowns; reported tests enter `/dashboard/admin` where allowlisted admins can start review, dismiss/resolve or take down (soft-delete/archive + resolve reports) with telemetry audit events; public routes are throttled via Postgres fixed windows; `telemetry_events` powers a 7-day funnel/error view; PWA manifest/SW/offline shell and `ExamRunner` offline backup preserve answers until submit succeeds; Playwright CI + load smoke + runbook cover the launch path. Production deployment and external SMTP/allowlist configuration are the remaining launch actions.
 
-**Deployment note (2026-12-20):** live at <https://exam-forge-swart.vercel.app>. Production checks confirmed health, auth/dashboard, theme persistence, typed and scanned PDF imports, Cloudflare cron processing a queued scanned job in ~50 s, AI generation/publish/discovery, and metadata/robots/sitemap. See `docs/launch-runbook.md` for the remaining account-holder setup and launch checklist.
+**Deployment note (2026-12-20):** live at <https://exam-forge-swart.vercel.app> on the pre-Phase 9 app revision (`/api/health` reports phase `5`). Earlier production checks confirmed auth/dashboard, theme persistence, typed and scanned PDF imports, Cloudflare cron processing a queued scanned job in ~50 s, AI generation/publish/discovery, and metadata/robots/sitemap. Phase 9 code is pushed (`29f6b07`) and awaits a Vercel production deploy; see `docs/launch-runbook.md` for deployment, remaining account-holder setup and the launch checklist.
 
 ---
 
