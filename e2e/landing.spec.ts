@@ -21,6 +21,7 @@ test.describe("Landing page", () => {
 
 test.describe("Public community pages", () => {
   test("discover and leaderboard render without an account", async ({ page }) => {
+    test.skip(!process.env.DATABASE_URL, "Database is not configured");
     await page.goto("/discover", { waitUntil: "networkidle" });
     await expect(page.getByRole("heading", { level: 1 })).toContainText("Find your next mock test");
     await expect(page.getByTestId("discover-search")).toBeVisible();
