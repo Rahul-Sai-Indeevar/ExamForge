@@ -214,8 +214,13 @@ Legend: `[x]` done · `[~]` in progress · `[ ]` not started
 
 ---
 
-## Phase 9 — Launch hardening
+## Phase 9 — Launch hardening (in progress)
 
+Production deployment verified; remaining items still open.
+
+- [x] Production deployment: Vercel Hobby + Supabase Free + Cloudflare Worker cron, env/auth URL configuration
+- [x] Production smoke verification: auth, dashboard, typed/scanned import, cron queue drain, AI generation, publish, discovery, leaderboards, SEO metadata
+- [ ] Email/password auth hardening: Resend SMTP, email confirmation, forgot-password and reset-password flows
 - [ ] Full Playwright critical path in CI
 - [ ] Load test results and leaderboards
 - [ ] Rate limits on uploads, attempts and generation hardening
@@ -227,3 +232,17 @@ Legend: `[x]` done · `[~]` in progress · `[ ]` not started
 - [ ] Backup/restore runbook
 
 **Exit:** public beta checklist signed off.
+
+**Deployment note (2026-12-20):** live at <https://exam-forge-swart.vercel.app>. Production checks confirmed health, auth/dashboard, theme persistence, typed and scanned PDF imports, Cloudflare cron processing a queued scanned job in ~50 s, AI generation/publish/discovery, and metadata/robots/sitemap. Remaining Phase 9 items above must ship before opening public signup.
+
+---
+
+## Post-launch ideas (trigger-based)
+
+Deferred until usage or feedback justifies the operational surface; details and rationale are in README section 21.
+
+- [ ] Storage scaling: Supabase Pro first, then dedicated object storage (R2/S3-compatible) behind the signed-URL layer if volume/egress/cost requires
+- [ ] Semantic test similarity: `pgvector` on Supabase first, embedding test profiles (title/subject/tags/topics/sections/question stems) rather than raw PDFs; hybrid ranking; dedicated vector DB only at scale
+- [ ] Password reset and MFA/Google OAuth as needed (password reset belongs in Phase 9 before public launch)
+- [ ] Advisory strict exam mode: fullscreen/focus/clipboard signals, server-side events, consent and integrity summary; no webcam/biometrics/lockdown browser or auto-bans
+- [ ] General hardening: CSP/security headers, audit logs, account export/delete, secret rotation drills, dependency scanning

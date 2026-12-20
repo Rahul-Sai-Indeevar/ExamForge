@@ -4,7 +4,9 @@
 
 Upload a PDF of questions and answers or describe a topic → review the questions → publish a timed exam → attempt it anytime → get an automatic score with a full marks breakdown → retake it and see how much you improved → share it publicly, climb the leaderboard, and discover similar tests.
 
-> Status: **Phase 8 — AI test generation** complete · Next: **Phase 9 launch hardening**
+> Status: **Phase 8 complete · production deployment verified** at <https://exam-forge-swart.vercel.app> · Next: **Phase 9 launch hardening (in progress)**
+>
+> **Live deployment:** Next.js on Vercel, Supabase (Postgres, Auth, Storage), and a Cloudflare Worker cron draining the parse queue. Production smoke checks pass for auth, typed/scanned imports, the async cron worker, AI generation, publishing, discovery, leaderboards and SEO metadata. Phase 9 is **not finished yet** — see [section 21](#21-next-steps-and-post-launch-ideas) for what remains before a public launch and the trigger-based post-launch ideas.
 >
 > Working today: manual test builder, typed/scanned/handwritten PDF import (Gemini structuring and vision, optional OCRmyPDF + Tesseract adapter, heuristic fallback), two-column reading-order reflow, table and embedded-diagram extraction, improved answer-key and missing-key review flow, second-model verification, confidence gating before publish, durable parse-job queue with bounded inline import time budget, automatic async import handoff/status polling and authenticated worker tick, topic-to-test AI generation with difficulty/duration targets and per-user daily quotas, explicit AI-generated labelling and review, Review Studio, immutable publish, timed attempts with autosave/resume, section timers and JEE-style review controls, advisory integrity signals, instant scoring, answer review, filtered attempt history, previous/best comparisons, weak-topic detection, score trend charts, section/difficulty/topic bar charts, time donuts, strong/weak section plots, profile analytics with filters and activity heatmaps, public/unlisted/private tests, full-text search with typo tolerance, URL-synced filters, share pages with OpenGraph metadata, sitemap/robots, content-rights attestation, reporting, community ratings, version-scoped per-test plus global leaderboards, and similar-test recommendations on results and public test pages.
 
@@ -32,6 +34,7 @@ Upload a PDF of questions and answers or describe a topic → review the questio
 18. [Decisions log](#18-decisions-log)
 19. [Assumptions](#19-assumptions)
 20. [Non-goals for v1](#20-non-goals-for-v1)
+21. [Next steps and post-launch ideas](#21-next-steps-and-post-launch-ideas)
 
 ---
 
@@ -219,8 +222,10 @@ The project runs at **$0/month** until it proves useful. Every paid dependency h
 
 **Upgrade triggers**
 
-- DB > 400 MB or storage > 800 MB → Supabase Pro.
+- DB > 400 MB or storage > 800 MB, or Supabase's ~7-day idle pause becomes a beta concern → Supabase Pro first (keeps Postgres, Auth and Storage together with minimum migration work).
+- Object storage volume, egress bandwidth or CDN cost dominates the bill, or the app needs provider independence → move only PDFs and figure assets to dedicated object storage (Cloudflare R2, Backblaze B2 or S3-compatible) behind the existing server-only signed-URL layer; keep Postgres/Auth on Supabase. Never store PDFs in Postgres.
 - Real traffic or commercial launch → Vercel Pro (or Cloudflare Pages).
+- Recommendation quality plateaus with tag/subject scoring → add embedding similarity in Postgres via `pgvector` first; adopt a dedicated vector database only if vector/query volume outgrows Postgres ANN or needs independent scaling.
 - Parsing needs durable retries and progress fan-out → Trigger.dev.
 - AI free-tier limits throttle real users → paid AI capacity or the multi-provider/key-pool routing described below.
 - AI generation traffic starts starving PDF ingestion → split task providers and key pools.
@@ -465,7 +470,7 @@ Estimates assume **one developer, ~15–20 h/week**, including tests but excludi
 | 7 | **Robust ingestion** | Scans, handwriting via vision model, two-column/table and embedded image/diagram extraction, verification pass, confidence gating, durable queue, golden eval harness | ≥ 90% answer-key accuracy on typed, ≥ 75% on handwritten; edit rate tracked; migration, report and docs shipped | 2–3 wk | Complete |
 | 7.5 | **Ingestion latency & reliability** | Stage timings in job metrics, bounded inline budget, HTTP 202 async handoff for scans/handwriting/over-budget work, status polling and auto-open Review Studio, bounded vision verification timeouts | Fast text-layer imports stay synchronous; slower imports survive under the 60 s Vercel limit with visible progress/retry states and recorded stage timings | 2–3 d | Complete |
 | 8 | **AI test generation** | Topic → generated test with key + explanations, difficulty/duration targets, quotas and AI labelling, same review flow | "Generate 20 MCQs on photosynthesis, 30 min" works | 1 wk | Complete |
-| 9 | **Launch hardening** | e2e, load test, rate limits, moderation, a11y, PWA, analytics, privacy notice | Beta checklist signed off | 2 wk | Planned |
+| 9 | **Launch hardening** | Production deployment + smoke checks verified; remaining: auth/email/password reset, full E2E CI, load test, broader rate limits, moderation, a11y, PWA, analytics, privacy notice/terms, backup runbook, post-launch ideas | Beta checklist signed off | 2 wk | In progress |
 
 ### Milestones
 
@@ -554,6 +559,14 @@ Phase 8 shipped in this order:
 4. `/dashboard/generate` form with topic, subject/exam level, count, duration, difficulty, style and extra guidance, plus dashboard, tests-page and navigation entry points that open Review Studio automatically on success.
 5. Persisted AI-generated labelling in Review Studio, owned test pages, public test pages (with a disclosure notice), discovery cards and recommendation cards.
 6. `verify:generate` browser/database verification covering generation, quota consumption, metadata, Review Studio handoff, publish and public AI disclosure.
+
+Production deployment readiness (Phase 9, partial — 2026-12-20):
+
+1. Vercel production deployment at <https://exam-forge-swart.vercel.app> with `apps/web` as the project root, Node 22, production environment variables and the corrected `NEXT_PUBLIC_APP_URL`; Supabase Site URL and redirect URLs configured.
+2. Cloudflare Worker cron (`scripts/cloudflare-cron-worker.mjs`) runs every 2 minutes, calls authenticated `POST /api/jobs/tick?limit=1`, logs success/failure and exposes a small health response for deployment verification.
+3. Production Supabase migrations `0000`–`0005` and RLS/storage setup verified; `0005` adds `ai_generated` and `ai_generation_meta`.
+4. Production smoke checks passed: `/api/health`, landing/theme persistence, discover/leaderboard, signup/login/dashboard/sign-out, typed PDF import (two papers, Gemini structuring), scanned PDF HTTP 202 queue handoff → Cloudflare cron → Review Studio auto-open, AI generation → quota → publish → public AI disclosure → discovery, and robots/sitemap/OG URL correctness.
+5. Temporary production probe users, tests, storage objects, parse jobs and quota rows were cleaned up after verification. Phase 9 hardening remains in progress; see section 21.
 
 ---
 
@@ -757,15 +770,18 @@ No feature is "done" without at least one automated test on its core rule.
 | 2026-12-18 | **Generated tests are persisted drafts, not transient output** | `tests.ai_generated` and `tests.ai_generation_meta` drive Review Studio, quota-safe metadata and persistent AI labelling after publish without adding fake source-page/confidence data |
 | 2026-12-18 | **Reserve generation quota atomically and refund on failure** | Locks one `rate_limits` row per user/UTC day before spending Gemini quota; failed, timed-out or invalid responses release the slot so users retry without losing allowance and concurrent requests cannot overspend |
 | 2026-12-18 | **Treat generation output as untrusted and normalise strictly** | A response schema plus exact-count/option/answer/explanation validation prevents malformed or partial model output from entering Review Studio or bypassing answer-key checks |
+| 2026-12-20 | **Production stack: Vercel Hobby + Supabase Free + Cloudflare Worker cron** | Keeps the beta on free tiers while using Vercel for Next.js, Supabase for Postgres/Auth/Storage and a 2-minute Cloudflare cron for queue draining; the Worker calls authenticated `POST /api/jobs/tick` and logs tick outcomes |
+| 2026-12-20 | **Start semantic similarity with `pgvector` on Supabase, embedding test profiles rather than raw PDFs** | Metadata/topics/sections/question stems describe what a test teaches and recommend well; raw PDF text adds OCR boilerplate, copyright/privacy risk and answer-key leakage, and is better reserved for a separate search/RAG feature. Keeping vectors in Postgres avoids a new service until scale requires a dedicated vector DB |
+| 2026-12-20 | **Strict exam mode is advisory and privacy-conscious, not certified proctoring** | Browser events can flag focus/fullscreen/clipboard anomalies for the attempt owner, but cannot prevent screenshots, second devices or determined cheating. Keep flags reviewable, obtain consent, avoid webcam/biometrics/lockdown browsers and disclose limits honestly |
 
 ---
 
 ## 19. Assumptions
 
 - English-only UI and exam content for v1; the schema and parser tolerate other languages and `OCR_LANGUAGES` can expand OCR languages.
-- Email + password + Google sign-in; email confirmation disabled during early beta.
+- Email + password sign-in in the current beta; Google OAuth is deferred and email confirmation is disabled while the app is invite-only. Production SMTP, confirmation and password reset are the first Phase 9 auth items.
 - Public tests are indexable by search engines; users attest to having the rights to uploaded material.
-- Free-tier AI processing of uploaded papers and generation prompts is acceptable with disclosure.
+- Free-tier AI processing of uploaded papers and generation prompts is acceptable with disclosure; production-scale paid AI capacity and task routing are post-launch upgrades.
 - AI-generated tests are drafts and always labelled AI-generated; the model can make mistakes, so human review before publishing remains expected.
 - The local folder may stay `exam_point`; the canonical project name is **ExamForge**.
 
@@ -773,11 +789,73 @@ No feature is "done" without at least one automated test on its core rule.
 
 ## 20. Non-goals for v1
 
-- Replacing a real exam authority, proctoring, or certification.
+- Replacing a real exam authority, certified proctoring, lockdown browsers, or credentialing. (An advisory, privacy-conscious strict exam mode is a post-launch idea below.)
 - A marketplace with payouts.
 - Mobile-native apps.
 - Real-time multiplayer tests.
 - Perfect parsing of every layout. The human review step exists on purpose.
+- A dedicated vector database or separate object-storage provider before scale triggers justify them.
+
+---
+
+## 21. Next steps and post-launch ideas
+
+### Where things stand
+
+ExamForge is **deployed and ready for a private beta** at <https://exam-forge-swart.vercel.app>. **Phase 9 launch hardening is in progress, not complete**: deployment, environment wiring and production smoke verification are done, while public-launch safeguards and product polish remain.
+
+**Already verified in production**
+
+- Vercel deployment with `apps/web` root, Node 22, config/secrets, corrected `NEXT_PUBLIC_APP_URL`, and Supabase Site/Redirect URLs.
+- Supabase schema through migration `0005` (including `ai_generated` / `ai_generation_meta`) with RLS and storage verified.
+- Cloudflare Worker cron running every 2 minutes and draining queued scanned/handwritten imports automatically.
+- End-to-end smoke checks for auth, dashboard, typed PDF import, scanned PDF async import → Review Studio, AI generation → publish → discovery, leaderboards and SEO metadata.
+- Temporary probe users, tests, storage objects, jobs and quota rows cleaned up after checks.
+
+**Remaining before opening public signup (Phase 9)**
+
+1. **Auth and email:** Resend (or equivalent) SMTP, enable Supabase email confirmation, forgot-password and reset-password flows, redirect allowlist and rate limiting.
+2. **Legal and trust:** privacy policy, terms, content-rights/takedown notice and clear AI-processing disclosure.
+3. **Abuse and moderation:** broader rate limits on uploads/imports/attempts/ratings/reports, moderation queue, report triage and takedown runbook.
+4. **Reliability and quality:** full Playwright critical path in CI, load test discovery/leaderboards/grading, accessibility audit (keyboard, focus, contrast, screen reader), backup/restore runbook.
+5. **Observability:** error tracking, analytics funnel, alerts for failed imports/cron ticks and quota errors.
+6. **Polish:** PWA install/offline attempt backup, optional custom domain, optional Google OAuth/MFA.
+
+**Recommended immediate sequence**
+
+1. Invite a small private beta and dogfood a real paper end to end (upload → review → publish → attempt → results).
+2. Ship auth/email/legal next: Resend SMTP, email confirmation, password reset, privacy/terms.
+3. Then broaden rate limits, add error tracking/moderation, and wire the critical Playwright path into CI before opening registration publicly.
+
+### Post-launch ideas (trigger-based)
+
+These are intentionally deferred until usage or feedback justifies the added operational surface.
+
+#### 1. Dedicated storage or Supabase upgrade
+
+- **First upgrade:** move to Supabase Pro when DB > 400 MB, storage > 800 MB, or the Free project's idle pause threatens the beta. Keeping Postgres, Auth and Storage together is the lowest-migration step.
+- **Dedicated object storage:** consider Cloudflare R2, Backblaze B2 or S3-compatible storage when PDF/figure volume, egress cost or CDN needs dominate, or when provider independence matters. Keep Postgres/Auth on Supabase and move only objects behind the existing private-bucket + signed-URL abstraction. Never put PDFs in Postgres.
+- **Housekeeping regardless of provider:** source-PDF retention policy after publish, orphan-asset cleanup, per-user storage quotas and export/delete support.
+
+#### 2. Semantic test similarity with embeddings
+
+**Recommendation: embed a compact test profile, not raw PDF knowledge.**
+
+- **Include:** title, description, exam type, subject, language, difficulty, tags, section titles, topic list and optionally question stems (prompts only).
+- **Exclude:** answer keys, explanations, raw full PDF/OCR text, storage paths and private/unlisted tests. Raw PDF text is noisy, can expose copyrighted material and adds little recommendation signal; embedding answer keys risks leakage and inversion.
+- **Versioning and visibility:** one vector per published `test_version`; re-embed on publish; index public tests only and remove/disable vectors when a test is deleted, unpublished or made private. Re-embedding on version change keeps recommendations aligned with immutable content.
+- **Hybrid ranking:** keep deterministic content scoring and blend it with vector similarity, popularity, freshness and Bayesian-smoothed ratings; apply subject/exam/difficulty/language filters in SQL before ANN.
+- **Start with `pgvector` in Supabase Postgres:** no extra service, transactional updates, RLS/filters and enough performance for beta-scale catalogues. Move to Qdrant/Pinecone/another vector DB only when vector count, query latency or independent scaling outgrows Postgres.
+- **Separate future feature:** question-level or raw-PDF embeddings belong in duplicate detection, semantic search or a study/RAG assistant, not in test recommendations; store them separately with visibility/authorization and never index answers publicly.
+- **Evaluate before switching traffic:** offline recall@k/nDCG plus online click/attempt/completion signals and an A/B test.
+
+#### 3. Privacy, security and exam integrity
+
+- **Password reset now:** Supabase Auth reset flow (`forgot-password` → emailed link → `/auth/callback` → reset password), backed by production SMTP (Resend), allowlisted redirect URLs, rate-limited requests and non-enumerating responses.
+- **Email confirmation and MFA:** enable confirmation before public signup; add TOTP or Google OAuth later if users ask.
+- **Strict exam mode (advisory, privacy-conscious):** request fullscreen and flag exits; record tab/window focus loss, paste/copy/right-click/selection events and beforeunload warnings; use browser-permitted display heuristics; persist server-timestamped `attempt_events` and show the attempt owner an integrity summary. Clearly state that browsers cannot prevent a second device, screenshots or determined cheating. No webcam, biometrics or lockdown browser in v1, no automatic bans — flags are reviewed, with consent and retention limits.
+- **General hardening:** broader rate limits, CSP/security headers, audit logging, account deletion/export, secret rotation, backup/restore drills, error tracking/alerts and dependency scanning.
+- **Moderation/takedown:** report triage queue, admin unpublish/delete actions, status timeline and a visible content-rights/takedown contact path.
 
 ---
 
