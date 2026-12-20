@@ -22,11 +22,25 @@ export default {
       fetch(`${appUrl}/api/jobs/tick?limit=1`, {
         method: "POST",
         headers: { authorization: `Bearer ${secret}` },
-      }).then(async (response) => {
-        if (!response.ok) {
-          console.error("Parse queue tick failed:", response.status, await response.text());
-        }
-      }),
+      })
+        .then(async (response) => {
+          const body = await response.text();
+          if (!response.ok) {
+            console.error("Parse queue tick failed:", response.status, body);
+          } else {
+            console.log("Parse queue tick ok:", body.slice(0, 200));
+          }
+        })
+        .catch((error) => {
+          console.error("Parse queue tick request failed:", error);
+        }),
     );
+  },
+
+  async fetch() {
+    return new Response("ExamForge cron worker is running.\n", {
+      status: 200,
+      headers: { "content-type": "text/plain; charset=utf-8" },
+    });
   },
 };
