@@ -232,6 +232,7 @@ Production Phase 9 deployment verified (`/api/health` phase `9`); app-side harde
 - [x] Privacy notice + terms + content-rights/takedown policy pages
 - [x] Backup/restore runbook (with Free-tier/Auth caveats and restore drill)
 - [x] Production deploy of Phase 9 hardening (`27985b6`): production `/api/health` phase 9, Phase 9 landing/dashboard, legal/PWA/auth smoke and cron-tick auth verified
+- [x] Tagged `v0.9.0-beta.1` with release notes, changelog and PolyForm Noncommercial license
 - [ ] Resend SMTP production delivery, production `ADMIN_EMAILS`, fresh backup + restore drill and private-beta sign-off
 
 **Exit:** public beta checklist signed off.

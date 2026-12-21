@@ -35,6 +35,7 @@ Upload a PDF of questions and answers or describe a topic → review the questio
 19. [Assumptions](#19-assumptions)
 20. [Non-goals for v1](#20-non-goals-for-v1)
 21. [Next steps and post-launch ideas](#21-next-steps-and-post-launch-ideas)
+22. [License](#22-license)
 
 ---
 
@@ -825,6 +826,8 @@ No feature is "done" without at least one automated test on its core rule.
 
 ExamForge is live at <https://exam-forge-swart.vercel.app> and **ready for a private beta**. **Phase 9 launch hardening is complete and deployed** (`27985b6`; production `/api/health` reports phase `9`). The remaining work is account-holder configuration, a backup/restore drill and beta feedback rather than new application code.
 
+The first tagged beta is **`v0.9.0-beta.1`**; release notes and known limitations are in [CHANGELOG.md](CHANGELOG.md). The source is source-available under the [PolyForm Noncommercial License](LICENSE); commercial use requires a separate license.
+
 **Verified in production**
 
 - Vercel deployment with `apps/web` root, Node 22, config/secrets, corrected `NEXT_PUBLIC_APP_URL`, and Supabase Site/Redirect URLs; Phase 9 deployed and aliased to the production domain.
@@ -877,6 +880,10 @@ These are intentionally deferred until usage or feedback justifies the added ope
 
 ---
 
-## License
+## 22. License
 
-TBD. The repository is public for development; a license will be chosen before v1.0.
+ExamForge is **source-available** under the [PolyForm Noncommercial License 1.0.0](LICENSE), copyright © 2026 Rahul Sai Indeevar.
+
+You may view, study, run and modify the source for noncommercial purposes. Commercial use — including offering ExamForge or a derivative as a paid or ad-supported service — requires a separate written commercial license. This is not an OSI-approved open-source license.
+
+For commercial licensing, open an issue at <https://github.com/Rahul-Sai-Indeevar/ExamForge/issues>.
